@@ -1,0 +1,189 @@
+// One capture: freeze the displays, show the overlay on each, and report the chosen action.
+import AppKit
+
+/// Non-activating, so keyboard input reaches the overlay even while another app stays active.
+final class OverlayWindow: NSPanel {
+  override var canBecomeKey: Bool { true }
+  override var canBecomeMain: Bool { true }
+}
+
+/// What the Host asks for: where a sent PNG goes, and which app to hide while selecting.
+struct CaptureRequest {
+  var id: String
+  var output: String
+  var hidePid: pid_t?
+  var hideBundle: String?
+}
+
+/// The running app to hide, found by process id and confirmed by its bundle path.
+func findApp(pid: pid_t?, bundle: String?) -> NSRunningApplication? {
+  guard let bundle else { return nil }
+  if let pid, let app = NSRunningApplication(processIdentifier: pid), app.bundleURL?.path == bundle { return app }
+  return NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == bundle }
+}
+
+final class CaptureSession {
+  let request: CaptureRequest
+  let cache: DisplayCache
+  let done: ([String: Any]) -> Void
+  var windows: [OverlayWindow] = []
+  var views: [OverlayView] = []
+  var hiddenApp: NSRunningApplication?
+  var finished = false
+  var lastInput = Date()
+  var monitor: Any?
+  var idleTimer: Timer?
+
+  init(request: CaptureRequest, cache: DisplayCache, done: @escaping ([String: Any]) -> Void) {
+    self.request = request
+    self.cache = cache
+    self.done = done
+  }
+
+  func start() {
+    guard CGPreflightScreenCaptureAccess() else {
+      CGRequestScreenCaptureAccess()
+      report(["action": "permission"])
+      return
+    }
+    if let app = findApp(pid: request.hidePid, bundle: request.hideBundle), !app.isHidden {
+      app.hide()
+      hiddenApp = app
+      // Wait for the hide animation so the frozen image does not contain the window.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.freeze() }
+    } else {
+      freeze()
+    }
+  }
+
+  private func freeze() {
+    // Window frames are read before any overlay exists.
+    let others = windowFrames(excluding: ProcessInfo.processInfo.processIdentifier)
+    freezeScreens(cache: cache) { [weak self] result in
+      guard let self, !self.finished else { return }
+      switch result {
+      case .failure(.permission): self.report(["action": "permission"])
+      case .failure(.other(let message)): self.report(["action": "failed", "message": message])
+      case .success(let frozen): self.present(frozen, others: others)
+      }
+    }
+  }
+
+  private func present(_ frozen: [Frozen], others: [CGRect]) {
+    let mouse = NSEvent.mouseLocation
+    for item in frozen {
+      let window = OverlayWindow(contentRect: item.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                 backing: .buffered, defer: false)
+      window.level = .screenSaver
+      window.isFloatingPanel = true
+      window.hidesOnDeactivate = false
+      window.becomesKeyOnlyIfNeeded = false
+      window.isOpaque = true
+      window.hasShadow = false
+      window.backgroundColor = .black
+      window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+      window.acceptsMouseMovedEvents = true
+      window.isReleasedWhenClosed = false
+      let view = OverlayView(frozen: item, windows: others)
+      view.finish = { [weak self, unowned view] action in self?.finish(action, from: view) }
+      view.onStartSelection = { [weak self, unowned view] in
+        // One selection at a time across displays.
+        self?.views.forEach { if $0 !== view && ($0.phase == .editing || $0.selection.width > 0) { $0.reset() } }
+      }
+      window.contentView = view
+      window.setFrame(item.frame, display: false)
+      if item.frame.contains(mouse) {
+        view.pointer = CGPoint(x: mouse.x - item.frame.minX, y: mouse.y - item.frame.minY)
+        view.updateHover()
+      }
+      windows.append(window)
+      views.append(view)
+      window.orderFrontRegardless()
+    }
+    let keyIndex = frozen.firstIndex { $0.frame.contains(mouse) } ?? 0
+    windows[keyIndex].makeKeyAndOrderFront(nil)
+    windows[keyIndex].makeFirstResponder(views[keyIndex])
+    NSApp.activate()
+    NSCursor.crosshair.set()
+    // The overlay covers every display, so a capture left alone closes itself after 10 minutes.
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged,
+                                                          .rightMouseDown, .keyDown, .scrollWheel]) { [weak self] event in
+      self?.lastInput = Date()
+      return event
+    }
+    idleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+      guard let self, Date().timeIntervalSince(self.lastInput) > 600 else { return }
+      self.report(["action": "cancel", "reason": "idle"])
+    }
+    // Refresh the display list in the background for the next capture.
+    cache.refresh()
+  }
+
+  /// Stop without a result (Host cancel or plugin unload).
+  func cancel() { report(["action": "cancel"]) }
+
+  private func finish(_ action: String, from view: OverlayView) {
+    guard !finished else { return }
+    if action == "cancel" { report(["action": "cancel"]); return }
+    guard let image = renderSelection(view.selection, frozen: view.frozen, annotations: view.annotations),
+          let data = pngData(image) else {
+      report(["action": "failed", "message": "Could not render the screenshot."])
+      return
+    }
+    switch action {
+    case "copy":
+      let board = NSPasteboard.general
+      board.clearContents()
+      board.setData(data, forType: .png)
+      if let tiff = NSBitmapImageRep(cgImage: image).tiffRepresentation { board.setData(tiff, forType: .tiff) }
+      report(["action": "copy"])
+    case "save":
+      do { report(["action": "save", "path": try saveToDownloads(data)]) }
+      catch { report(["action": "failed", "message": "Could not save: \(error.localizedDescription)"]) }
+    default:
+      do {
+        try data.write(to: URL(fileURLWithPath: request.output))
+        report(["action": "send", "width": image.width, "height": image.height])
+      } catch {
+        report(["action": "failed", "message": "Could not write: \(error.localizedDescription)"])
+      }
+    }
+  }
+
+  private func saveToDownloads(_ data: Data) throws -> String {
+    let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+      ?? URL(fileURLWithPath: NSHomeDirectory())
+    let formatter = DateFormatter()
+    formatter.dateFormat = "yyyyMMdd-HHmmss"
+    let stamp = formatter.string(from: Date())
+    var url = folder.appendingPathComponent(tr("截图-\(stamp).png", "Screenshot-\(stamp).png"))
+    var n = 2
+    while FileManager.default.fileExists(atPath: url.path) {
+      url = folder.appendingPathComponent(tr("截图-\(stamp)-\(n).png", "Screenshot-\(stamp)-\(n).png"))
+      n += 1
+    }
+    try data.write(to: url)
+    return url.path
+  }
+
+  /// Close the overlay, restore the hidden app, and hand the result to the caller once.
+  private func report(_ result: [String: Any]) {
+    guard !finished else { return }
+    finished = true
+    for window in windows { window.orderOut(nil); window.close() }
+    windows.removeAll()
+    views.removeAll()
+    if let monitor { NSEvent.removeMonitor(monitor) }
+    monitor = nil
+    idleTimer?.invalidate()
+    idleTimer = nil
+    var out = result
+    out["id"] = request.id
+    if let app = hiddenApp {
+      app.unhide()
+      out["restored"] = true
+    }
+    hiddenApp = nil
+    done(out)
+  }
+}

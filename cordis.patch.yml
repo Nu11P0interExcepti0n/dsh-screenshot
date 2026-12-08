@@ -1,0 +1,7 @@
+- insert:
+    - id: local-screenshot
+      name: '@local/dsh-screenshot'
+      config:
+        # Default for hiding the DeepSeek Harness window during a capture, used until you
+        # pick an option from the ▾ dropdown next to the scissors button.
+        hideWindow: true

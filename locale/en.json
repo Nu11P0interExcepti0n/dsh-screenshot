@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Screenshot",
+    "description": "Click the Screenshot button (scissors icon) in the composer toolbar, or press the global hotkey from any app (set it with the ▾ next to the scissors, for example ⌥A). Drag a region or click a window; move or resize the selection, or nudge it with the arrow keys. Tools: rectangle, ellipse, arrow, pen, brush or rectangle mosaic, text and numbered markers, with colors and sizes. Click a placed annotation to move it, change its color or size, or delete it; double-click text to edit it. ⌘Z undoes, ⇧⌘Z redoes, and R/O/A/P/M/T/N switch tools. Send (Return, or double-click the selection) adds it to the current draft; you can also copy it (⌘C) or save it to Downloads (⌘S); Esc cancels. Before selecting, press C to copy the color under the pointer. The ▾ menu also chooses whether this window hides while capturing. macOS only; the first use needs DeepSeek Harness allowed in System Settings › Privacy & Security › Screen & System Audio Recording. The editor is compiled with the Xcode Command Line Tools on first use and stays running in the background; without them the plugin falls back to the system selection, without annotation. Screenshots stay on this computer until you send the message, which submits them like any other image attachment."
+  }
+}

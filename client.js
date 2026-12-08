@@ -1,0 +1,711 @@
+window.__ModuleLoader__.load({
+  id: '@local/dsh-screenshot',
+  factory(require) {
+    const React = require('react')
+    const { createPortal } = require('react-dom')
+    const h = React.createElement
+    const { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } = React
+
+    const NS = 'local-screenshot'
+    const ROUTE = 'api/local-screenshot'
+    const zh = {
+      label: '截图',
+      tooltip: '截图并添加到输入框',
+      tooltipKeys: '拖动框选或单击选中窗口，可标注、打码、加序号；回车发送，Esc 退出',
+      tooltipFallback: '框选时按空格截取窗口，按 Esc 取消（标注工具需要 Xcode 命令行工具）',
+      hotkeyGroup: '全局快捷键（在任何应用里截图到这里）',
+      hotkeyOff: '不使用快捷键',
+      hotkeyTaken: '这个快捷键已被其他应用占用，请换一个。',
+      hotkeyFailed: '快捷键设置失败：{message}',
+      hotkeyStale: '插件后台还是旧版本，没有快捷键功能。请完全退出并重新打开 DeepSeek Harness。',
+      windowGroup: '截图时',
+      tooltipHotkey: '快捷键 {key}',
+      copied: '截图已复制到剪贴板。',
+      saved: '截图已保存到 {path}',
+      lost: '截图结果已失效，请重新截图。',
+      tooltipHiding: '截图时隐藏本窗口',
+      tooltipKeeping: '截图时保留本窗口',
+      options: '截图选项',
+      hideWindow: '截图时隐藏当前窗口',
+      keepWindow: '截图时不隐藏窗口',
+      capturing: '正在截图…',
+      permission: '需要允许 DeepSeek Harness 录制屏幕：系统设置 › 隐私与安全性 › 录屏与系统录音。开启后再点一次截图；如果仍然提示，请重启 DeepSeek Harness。',
+      openSettings: '打开系统设置',
+      busy: '已有一个截图正在进行。',
+      refused: '截图已完成，但输入框现在不能添加图片。',
+      retry: '重新添加',
+      timeout: '截图等待超时，已取消。',
+      unloading: '截图插件正在重新加载，请稍后再试。',
+      failed: '截图失败：{message}',
+      dismiss: '关闭',
+    }
+    const en = {
+      label: 'Screenshot',
+      tooltip: 'Take a screenshot and add it to the message',
+      tooltipKeys: 'Drag a region or click a window, then annotate, blur or number; Return sends, Esc cancels',
+      tooltipFallback: 'While selecting, press Space for a window or Esc to cancel (annotation needs the Xcode Command Line Tools)',
+      hotkeyGroup: 'Global hotkey (capture from any app into here)',
+      hotkeyOff: 'No hotkey',
+      hotkeyTaken: 'Another app already uses this hotkey. Pick another one.',
+      hotkeyFailed: 'Could not set the hotkey: {message}',
+      hotkeyStale: 'The plugin\'s Host half is an older version without the hotkey. Quit DeepSeek Harness completely and open it again.',
+      windowGroup: 'While capturing',
+      tooltipHotkey: 'Hotkey {key}',
+      copied: 'Screenshot copied to the clipboard.',
+      saved: 'Screenshot saved to {path}',
+      lost: 'The screenshot result expired. Take it again.',
+      tooltipHiding: 'This window hides while you select',
+      tooltipKeeping: 'This window stays visible while you select',
+      options: 'Screenshot options',
+      hideWindow: 'Hide this window while capturing',
+      keepWindow: 'Keep this window visible',
+      capturing: 'Taking screenshot…',
+      permission: 'Allow DeepSeek Harness to record the screen in System Settings › Privacy & Security › Screen & System Audio Recording, then click Screenshot again. If this message returns, restart DeepSeek Harness.',
+      openSettings: 'Open System Settings',
+      busy: 'A screenshot is already in progress.',
+      refused: 'The screenshot was taken, but the composer cannot add images right now.',
+      retry: 'Add again',
+      timeout: 'The screenshot timed out and was cancelled.',
+      unloading: 'The screenshot plugin is reloading. Try again in a moment.',
+      failed: 'Screenshot failed: {message}',
+      dismiss: 'Close',
+    }
+
+    const CSS = `
+.dsh-shot-btn{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.dsh-shot-btn:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}
+.dsh-shot-btn[aria-busy=true]{background:var(--dsw-alias-interactive-bg-hover);cursor:progress}
+.dsh-shot-btn:disabled{opacity:.5;cursor:default}
+.dsh-shot-btn:focus-visible,.dsh-shot-action:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+@media (hover:hover){.dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}}
+.dsh-shot-split{display:inline-flex;align-items:center;flex:none;border-radius:var(--dsw-radius-sm)}
+.dsh-shot-split[data-split] .dsh-shot-btn:first-child{width:24px;justify-items:start;padding:0 2px 0 8px;border-start-end-radius:0;border-end-end-radius:0}
+.dsh-shot-split[data-split] .dsh-shot-btn:first-child svg{width:14px;height:14px}
+.dsh-shot-btn.dsh-shot-caret{width:20px;justify-items:start;padding:0 4px 0 2px;border-start-start-radius:0;border-end-start-radius:0;color:var(--dsw-alias-label-caption)}
+.dsh-shot-caret svg{transition:transform 120ms ease}
+.dsh-shot-btn.dsh-shot-caret[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover)}
+.dsh-shot-btn.dsh-shot-caret[aria-expanded=true] svg{transform:rotate(180deg)}
+@media (hover:hover){.dsh-shot-split[data-split]:hover:not(:has(:disabled)) .dsh-shot-btn{background:var(--dsw-alias-interactive-bg-hover)}.dsh-shot-split[data-split] .dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}}
+.dsh-shot-menu{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;min-width:min(200px,calc(100vw - 24px));max-width:min(320px,calc(100vw - 24px));padding:4px;border-radius:var(--dsw-radius-lg);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-overlay));backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);transform:translateY(-100%);animation:dsh-shot-in .12s ease-out}
+.dsh-shot-item{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:6px 8px;border:none;border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer}
+@media (hover:hover){.dsh-shot-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}
+.dsh-shot-item:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:none}
+.dsh-shot-item-label{flex:1;min-width:0;white-space:nowrap}
+.dsh-shot-check{display:inline-flex;flex:none;width:14px;height:14px;color:var(--dsw-alias-label-primary)}
+.dsh-shot-group{padding:6px 8px 2px;font-size:11px;line-height:15px;color:var(--dsw-alias-label-tertiary)}
+.dsh-shot-sep{height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2)}
+.dsh-shot-keys{flex:none;margin-inline-start:12px;font-size:12px;color:var(--dsw-alias-label-caption)}
+.dsh-shot-warn{padding:2px 8px 6px;font-size:11px;line-height:15px;color:var(--dsw-alias-state-error-primary);max-width:280px}
+.dsh-shot-spin{animation:dsh-shot-spin .9s linear infinite;transform-origin:50% 50%}
+@keyframes dsh-shot-spin{to{transform:rotate(360deg)}}
+.dsh-shot-tip{position:fixed;z-index:1100;box-sizing:border-box;width:max-content;max-width:min(50vw,calc(100vw - 24px));padding:3px 7px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-tooltip-bg);color:var(--dsw-alias-tooltip-label);font-size:13px;line-height:20px;pointer-events:none;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
+.dsh-shot-tip small{display:block;font-size:11px;line-height:16px;opacity:.75}
+.dsh-shot-notice{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;width:max-content;max-width:min(340px,calc(100vw - 24px));padding:12px 14px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:13px;line-height:20px;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
+.dsh-shot-notice p{margin:0;overflow-wrap:anywhere}
+.dsh-shot-notice[data-level=error] p{color:var(--dsw-alias-state-error-primary)}
+.dsh-shot-actions{display:flex;justify-content:flex-end;gap:8px}
+.dsh-shot-action{box-sizing:border-box;height:28px;padding:0 10px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2)}
+.dsh-shot-action[data-primary]{background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground);box-shadow:none}
+@media (hover:hover){.dsh-shot-action:not([data-primary]):hover{background:var(--dsw-alias-interactive-bg-hover)}.dsh-shot-action[data-primary]:hover{background:var(--dsw-alias-button-primary-hover)}}
+.dsh-shot-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:where(html[data-platform=darwin]) .dsh-shot-tip,:where(html[data-platform=darwin]) .dsh-shot-notice,:where(html[data-platform=darwin]) .dsh-shot-menu{-webkit-app-region:no-drag}
+@keyframes dsh-shot-in{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.dsh-shot-spin,.dsh-shot-tip,.dsh-shot-notice,.dsh-shot-menu{animation:none}}
+`
+
+    /** The Host captures its own screen, so only a page running on that machine offers the button. */
+    function pageOnHostMachine() {
+      const { protocol, hostname } = window.location
+      if (protocol !== 'http:' && protocol !== 'https:') return true // Desktop app scheme
+      return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]' || hostname === '::1'
+    }
+
+    /** Hiding only makes sense for the Desktop window; a browser on the same Mac stays in front. */
+    function inDesktopWindow() {
+      return window.location.protocol === 'dsh-app:' || typeof window.dshDesktop === 'object'
+    }
+
+    /** Host support, read once per page after the first success; failures retry with back-off. */
+    const support = {
+      value: undefined,
+      listeners: new Set(),
+      pending: false,
+      attempts: 0,
+      timer: undefined,
+      load() {
+        if (support.value !== undefined || support.pending) return
+        if (!pageOnHostMachine()) { support.set({ supported: false }); return }
+        support.pending = true
+        fetch(`${ROUTE}/status`, { cache: 'no-store' })
+          .then(response => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
+          .then((value) => {
+            support.pending = false
+            support.set(value)
+            if (value?.supported === true) hotkeys.start()
+            // While the editor compiles, check again so the tooltip switches from the fallback hint.
+            if (value?.editor === 'building' && support.attempts < 60) {
+              support.attempts += 1
+              support.timer = setTimeout(() => { support.timer = undefined; support.value = undefined; support.load() }, 3000)
+            }
+          }, () => {
+            // The Host route can register after the Client half; try again instead of hiding the button for good.
+            support.pending = false
+            support.attempts += 1
+            if (support.attempts > 20) return
+            support.timer = setTimeout(() => { support.timer = undefined; support.load() }, Math.min(1000 * support.attempts, 10_000))
+          })
+      },
+      set(value) { support.value = value; for (const listener of support.listeners) listener() },
+      subscribe(listener) { support.listeners.add(listener); return () => { support.listeners.delete(listener) } },
+      snapshot() { return support.value },
+      dispose() {
+        if (support.timer !== undefined) clearTimeout(support.timer)
+        support.timer = undefined
+        hotkeys.stopped = true
+      },
+    }
+
+    /**
+     * The global hotkey, saved in this browser and sent to the Host whenever a page loads, so it
+     * survives restarts. Presses arrive as a counter the page long-polls; the most recently
+     * focused (else first) screenshot button takes them.
+     */
+    const HOTKEY_KEY = 'dsh-screenshot:hotkey'
+    const HOTKEY_CHOICES = [
+      { id: 'off', key: '', modifiers: [] },
+      { id: 'option-a', key: 'A', modifiers: ['option'] },
+      { id: 'control-option-a', key: 'A', modifiers: ['control', 'option'] },
+      { id: 'shift-command-x', key: 'X', modifiers: ['shift', 'command'] },
+      { id: 'f1', key: 'F1', modifiers: [] },
+    ]
+    const MOD_SYMBOLS = { control: '⌃', option: '⌥', shift: '⇧', command: '⌘' }
+    const hotkeyLabel = choice => choice.key === '' ? '' : ['control', 'option', 'shift', 'command']
+      .filter(m => choice.modifiers.includes(m)).map(m => MOD_SYMBOLS[m]).join('') + choice.key
+
+    const hotkeys = {
+      choice: (() => {
+        try { return HOTKEY_CHOICES.find(c => c.id === window.localStorage.getItem(HOTKEY_KEY)) ?? HOTKEY_CHOICES[0] } catch { return HOTKEY_CHOICES[0] }
+      })(),
+      status: { ok: true, message: 'off' },
+      listeners: new Set(),
+      sent: false,
+      seq: undefined,
+      polling: false,
+      stopped: false,
+      takers: [],
+      notify() { for (const listener of hotkeys.listeners) listener() },
+      subscribe(listener) { hotkeys.listeners.add(listener); return () => { hotkeys.listeners.delete(listener) } },
+      snapshot() { return hotkeys.status },
+      async apply(choice) {
+        hotkeys.choice = choice
+        try { window.localStorage.setItem(HOTKEY_KEY, choice.id) } catch {}
+        hotkeys.status = { ok: true, message: 'pending' }
+        hotkeys.notify()
+        const attempt = hotkeys.attempt = (hotkeys.attempt ?? 0) + 1
+        // While the plugin reloads, the page can briefly run ahead of its Host half and get 404;
+        // a few retries cover that before the page reports an outdated Host.
+        for (let tries = 0; ; tries++) {
+          let status
+          try {
+            const response = await fetch(`${ROUTE}/hotkey`, {
+              method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ key: choice.key, modifiers: choice.modifiers }),
+            })
+            const body = await response.json().catch(() => ({}))
+            if (body.hotkey !== undefined) status = body.hotkey
+            else if (response.status === 404 && tries < 4) status = undefined
+            else status = { ok: false, message: response.status === 404 ? 'stale' : `HTTP ${String(response.status)}` }
+          } catch (error) {
+            status = tries < 4 ? undefined : { ok: false, message: error instanceof Error ? error.message : String(error) }
+          }
+          if (attempt !== hotkeys.attempt) return // a newer choice replaced this one
+          if (status !== undefined) {
+            // With no hotkey chosen, a failed call registers nothing, so there is nothing to warn about.
+            hotkeys.status = choice.key === '' && !status.ok ? { ok: true, message: 'off' } : status
+            break
+          }
+          await new Promise(resolve => setTimeout(resolve, 1500 * (tries + 1)))
+        }
+        hotkeys.notify()
+      },
+      /** Called once the Host answers status: re-send the saved choice and start listening. */
+      start() {
+        if (!hotkeys.sent) { hotkeys.sent = true; void hotkeys.apply(hotkeys.choice) }
+        if (!hotkeys.polling) { hotkeys.polling = true; void hotkeys.poll() }
+      },
+      async poll() {
+        let failures = 0
+        while (!hotkeys.stopped) {
+          try {
+            const after = hotkeys.seq === undefined ? -1 : hotkeys.seq
+            const response = await fetch(`${ROUTE}/events?after=${String(after)}`, { cache: 'no-store' })
+            if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
+            const { seq, hotkey: hostKey } = await response.json()
+            // A restarted Host starts over at 0 with no hotkey: take its counter and re-send the choice.
+            if (hotkeys.seq !== undefined && seq < hotkeys.seq) hotkeys.seq = undefined
+            if (hotkeys.seq !== undefined && seq > hotkeys.seq) hotkeys.takers[0]?.()
+            hotkeys.seq = seq
+            failures = 0
+            const wanted = hotkeys.choice
+            const same = hostKey !== undefined && hostKey.key === wanted.key
+              && [...hostKey.modifiers].sort().join() === [...wanted.modifiers].sort().join()
+            if (hostKey !== undefined && !same && hotkeys.status.message !== 'pending' && hotkeys.status.ok) {
+              void hotkeys.apply(wanted)
+            }
+          } catch {
+            failures += 1
+            await new Promise(resolve => setTimeout(resolve, Math.min(2000 * failures, 30_000)))
+          }
+        }
+      },
+      /** The most recently registered (focused) taker gets presses. */
+      take(handler) {
+        hotkeys.takers = [handler, ...hotkeys.takers.filter(h => h !== handler)]
+        return () => { hotkeys.takers = hotkeys.takers.filter(h => h !== handler) }
+      },
+    }
+
+    /**
+     * Whether the window hides during capture: the user's dropdown choice, saved in this browser
+     * (localStorage), else the Host's `hideWindow` default. Shared by every composer on the page.
+     */
+    const PREF_KEY = 'dsh-screenshot:window'
+    const windowPref = {
+      value: (() => { try { const v = window.localStorage.getItem(PREF_KEY); return v === 'hide' || v === 'keep' ? v : null } catch { return null } })(),
+      listeners: new Set(),
+      set(value) {
+        windowPref.value = value
+        try { window.localStorage.setItem(PREF_KEY, value) } catch {}
+        for (const listener of windowPref.listeners) listener()
+      },
+      subscribe(listener) { windowPref.listeners.add(listener); return () => { windowPref.listeners.delete(listener) } },
+      snapshot() { return windowPref.value },
+    }
+
+    function screenshotName() {
+      const d = new Date()
+      const p = n => String(n).padStart(2, '0')
+      return `screenshot-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.png`
+    }
+
+    /**
+     * Hand the image to the composer through its document paste route, which applies the
+     * same validation, limits and upload as pasting an image with Cmd+V. The route picks
+     * the composer that last held focus, so the caller first makes sure that is its own.
+     * @returns whether a composer accepted the paste.
+     */
+    function addToComposer(file) {
+      const data = new DataTransfer()
+      data.items.add(file)
+      const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+      document.body.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+
+    function ScissorsIcon({ busy }) {
+      if (busy) {
+        return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+          h('circle', { cx: 8, cy: 8, r: 5.5, stroke: 'currentColor', strokeOpacity: 0.25, strokeWidth: 1.5 }),
+          h('path', { className: 'dsh-shot-spin', d: 'M8 2.5a5.5 5.5 0 0 1 5.5 5.5', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }))
+      }
+      return h('svg', {
+        width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+        strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+      },
+      h('circle', { cx: 4.25, cy: 4.5, r: 2 }),
+      h('circle', { cx: 4.25, cy: 11.5, r: 2 }),
+      h('path', { d: 'M5.9 5.65 13.5 11.9' }),
+      h('path', { d: 'M5.9 10.35 13.5 4.1' }))
+    }
+
+    /** Same glyph, size and stroke as the permission chip's chevron (14px box, 16-unit outline). */
+    function CaretIcon() {
+      return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', strokeWidth: 1, 'aria-hidden': true },
+        h('path', { d: 'M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6', stroke: 'currentColor' }))
+    }
+
+    function CheckIcon() {
+      return h('svg', { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true },
+        h('path', { d: 'M3 7.25 5.75 10 11 4.5', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+    }
+
+    /** A fixed element above `anchor`, portaled to the body and kept inside the viewport. */
+    function Floating({ anchor, align, nodeRef, className, children, ...rest }) {
+      const ownRef = useRef(null)
+      const ref = nodeRef ?? ownRef
+      const [pos, setPos] = useState(null)
+      useLayoutEffect(() => {
+        const place = () => {
+          const target = anchor.current
+          const node = ref.current
+          if (target === null || node === null) return
+          const r = target.getBoundingClientRect()
+          const width = node.offsetWidth
+          const wanted = align === 'center' ? r.left + r.width / 2 - width / 2 : r.left - 4
+          const left = Math.max(12, Math.min(wanted, window.innerWidth - 12 - width))
+          setPos(prev => prev !== null && prev.left === left && prev.top === r.top - 8 ? prev : { left, top: r.top - 8 })
+        }
+        place()
+        window.addEventListener('resize', place)
+        window.addEventListener('scroll', place, true)
+        return () => {
+          window.removeEventListener('resize', place)
+          window.removeEventListener('scroll', place, true)
+        }
+      }, [anchor, align, ref])
+      const style = pos === null ? { left: 0, top: 0, visibility: 'hidden' } : { left: `${pos.left}px`, top: `${pos.top}px` }
+      return createPortal(h('div', { ref, className, style, ...rest }, children), document.body)
+    }
+
+    function ScreenshotButton({ t, useAccess, useInput, useSession }) {
+      const status = useSyncExternalStore(support.subscribe, support.snapshot)
+      useEffect(() => { support.load() }, [])
+      const uploadDenied = useAccess('fileUploads/upload') === false
+      const phase = useInput(state => state.phase)
+      const subagentMode = useSession(s => s.subagent === null ? 'none' : s.subagent.address.mode)
+      const removed = useSession(s => s.removed) === true
+      // Same intake gate as the composer's own file paths (canAcceptDrop), minus states this slot cannot see.
+      const inputBusy = phase === 'adjudicating' || phase === 'submitting' || phase === 'sending'
+      const disabled = inputBusy || removed || (subagentMode !== 'none' && subagentMode !== 'continuable')
+
+      const [capturing, setCapturing] = useState(false)
+      const [hover, setHover] = useState(false)
+      const [notice, setNotice] = useState(null)
+      const [menuOpen, setMenuOpen] = useState(false)
+      const savedPref = useSyncExternalStore(windowPref.subscribe, windowPref.snapshot)
+      const buttonRef = useRef(null)
+      const caretRef = useRef(null)
+      const splitRef = useRef(null)
+      const menuRef = useRef(null)
+      const noticeRef = useRef(null)
+      const primaryRef = useRef(null)
+      const mounted = useRef(true)
+      const jobRef = useRef(undefined)
+      const descriptionId = useId()
+      const menuId = useId()
+      useEffect(() => {
+        mounted.current = true
+        return () => {
+          mounted.current = false
+          // Nobody is left to receive the image, so the editor is closed instead of left on screen.
+          const id = jobRef.current
+          if (id !== undefined) fetch(`${ROUTE}/cancel?id=${encodeURIComponent(id)}`, { method: 'POST', keepalive: true }).catch(() => {})
+        }
+      }, [])
+
+      // Window hiding only applies inside the Desktop window; a browser page never hides anything.
+      const canChoose = inDesktopWindow() && status?.canHideWindow === true
+      const hides = canChoose && (savedPref ?? (status?.hideWindow === false ? 'keep' : 'hide')) === 'hide'
+      // The hotkey needs the editor, not the system fallback.
+      const canHotkey = status?.editor !== 'fallback'
+      const hotkeyStatus = useSyncExternalStore(hotkeys.subscribe, hotkeys.snapshot)
+      const hotkeyChoice = hotkeys.choice
+      const hasMenu = canChoose || canHotkey
+
+      // Hover or keyboard focus opens the tooltip after the host's 500ms delay.
+      const [tipOpen, setTipOpen] = useState(false)
+      useEffect(() => {
+        if (!hover || capturing || disabled || notice !== null || menuOpen) { setTipOpen(false); return }
+        const timer = setTimeout(() => { setTipOpen(true) }, 500)
+        return () => { clearTimeout(timer) }
+      }, [hover, capturing, disabled, notice, menuOpen])
+
+      const closeMenu = useCallback((refocus) => {
+        setMenuOpen(false)
+        if (refocus) caretRef.current?.focus({ preventScroll: true })
+      }, [])
+
+      // Menu keyboard and dismissal: arrows move between options, Escape closes (consumed so the
+      // composer's Esc-Esc stop does not see it), Tab or a click elsewhere closes.
+      useEffect(() => {
+        if (!menuOpen) return
+        const items = () => [...(menuRef.current?.querySelectorAll('[role=menuitemradio]') ?? [])]
+        const checked = items().find(item => item.getAttribute('aria-checked') === 'true') ?? items()[0]
+        checked?.focus({ preventScroll: true })
+        const onKey = (event) => {
+          if (event.isComposing) return
+          const list = items()
+          const index = list.indexOf(document.activeElement)
+          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeMenu(true); return }
+          if (event.key === 'Tab') { closeMenu(false); return }
+          let next
+          if (event.key === 'ArrowDown') next = list[(index + 1) % list.length]
+          else if (event.key === 'ArrowUp') next = list[(index - 1 + list.length) % list.length]
+          else if (event.key === 'Home') next = list[0]
+          else if (event.key === 'End') next = list[list.length - 1]
+          if (next !== undefined) { event.preventDefault(); next.focus({ preventScroll: true }) }
+        }
+        const onPointer = (event) => {
+          if (menuRef.current?.contains(event.target) || caretRef.current?.contains(event.target)) return
+          setMenuOpen(false)
+        }
+        document.addEventListener('keydown', onKey, true)
+        document.addEventListener('pointerdown', onPointer, true)
+        return () => {
+          document.removeEventListener('keydown', onKey, true)
+          document.removeEventListener('pointerdown', onPointer, true)
+        }
+      }, [menuOpen, closeMenu])
+
+      useEffect(() => { if (capturing || disabled) setMenuOpen(false) }, [capturing, disabled])
+
+      const choose = useCallback((value) => {
+        windowPref.set(value)
+        closeMenu(true)
+      }, [closeMenu])
+
+      const chooseHotkey = useCallback((choice) => {
+        void hotkeys.apply(choice)
+        closeMenu(true)
+      }, [closeMenu])
+
+      const closeNotice = useCallback(() => {
+        const node = noticeRef.current
+        const hadFocus = node !== null && node.contains(document.activeElement)
+        setNotice(null)
+        if (hadFocus) buttonRef.current?.focus({ preventScroll: true })
+      }, [])
+
+      // An actionable notice takes keyboard focus; informational ones close by themselves.
+      // Escape (consumed, so the composer's Esc-Esc stop does not see it) or a click elsewhere closes any notice.
+      useEffect(() => {
+        if (notice === null) return
+        if (notice.action !== undefined) primaryRef.current?.focus({ preventScroll: true })
+        const timer = notice.action === undefined ? setTimeout(() => { setNotice(null) }, 8000) : undefined
+        const onKey = (event) => {
+          if (event.key !== 'Escape' || event.isComposing) return
+          event.preventDefault()
+          event.stopPropagation()
+          closeNotice()
+        }
+        const onPointer = (event) => {
+          if (noticeRef.current?.contains(event.target) || buttonRef.current?.contains(event.target)) return
+          setNotice(null)
+        }
+        document.addEventListener('keydown', onKey, true)
+        document.addEventListener('pointerdown', onPointer, true)
+        return () => {
+          if (timer !== undefined) clearTimeout(timer)
+          document.removeEventListener('keydown', onKey, true)
+          document.removeEventListener('pointerdown', onPointer, true)
+        }
+      }, [notice, closeNotice])
+
+      const show = useCallback((next) => { if (mounted.current) setNotice({ ...next, seq: Date.now() }) }, [])
+
+      /**
+       * Make this composer the paste route's target: the route follows focusin, so focus moves
+       * to this button unless focus is already inside this composer (the editor keeps its caret).
+       */
+      const claimPasteRoute = useCallback(() => {
+        const button = buttonRef.current
+        if (button === null) return
+        const card = button.closest('[data-composer-card]')
+        const focused = document.activeElement
+        if (card === null || !(focused instanceof Node) || !card.contains(focused)) button.focus({ preventScroll: true })
+      }, [])
+
+      const deliver = useCallback((file) => {
+        const button = buttonRef.current
+        if (!mounted.current || button === null || !button.isConnected) return
+        claimPasteRoute()
+        if (addToComposer(file)) { setNotice(null); return }
+        show({ level: 'error', text: t('refused'), action: 'retry', file })
+      }, [claimPasteRoute, show, t])
+
+      const openSettings = useCallback(() => {
+        closeNotice()
+        fetch(`${ROUTE}/permission`, { method: 'POST', cache: 'no-store' }).catch(() => {})
+      }, [closeNotice])
+
+      /** Show the outcome of a non-image job state. */
+      const report = useCallback((body, status) => {
+        const state = body.state ?? body.code
+        if (state === 'cancelled') return
+        if (state === 'permission') show({ level: 'info', text: t('permission'), action: 'settings' })
+        else if (state === 'copied') show({ level: 'info', text: t('copied') })
+        else if (state === 'saved') show({ level: 'info', text: t('saved', { path: body.path ?? '' }) })
+        else if (state === 'busy') show({ level: 'info', text: t('busy') })
+        else if (state === 'timeout') show({ level: 'info', text: t('timeout') })
+        else if (state === 'unloading') show({ level: 'info', text: t('unloading') })
+        else if (state === 'unknown') show({ level: 'info', text: t('lost') })
+        else show({ level: 'error', text: t('failed', { message: body.message ?? `HTTP ${String(status)}` }) })
+      }, [show, t])
+
+      const capture = useCallback(async (event) => {
+        if (capturing || disabled) return
+        // Shift-click keeps the window for this one capture; a hotkey press never hides it,
+        // because the user is in another app and this window is not in the way.
+        const hide = hides && !event.shiftKey && event.type !== 'hotkey'
+        // Claim the route now, while this window still has system focus.
+        claimPasteRoute()
+        setNotice(null)
+        setHover(false)
+        setMenuOpen(false)
+        setCapturing(true)
+        try {
+          const lang = String(document.documentElement.lang || navigator.language).toLowerCase().startsWith('zh') ? 'zh' : 'en'
+          const query = `?window=${hide ? 'hide' : 'keep'}${hide ? '' : '&keepWindow=1'}&lang=${lang}`
+          const started = await fetch(`${ROUTE}/capture${query}`, { method: 'POST', cache: 'no-store' })
+          const startBody = await started.json().catch(() => ({}))
+          if (started.status !== 202 || typeof startBody.id !== 'string') { report(startBody, started.status); return }
+          jobRef.current = startBody.id
+          // The editor can stay open for minutes; each poll waits up to 25 s on the Host.
+          for (let attempt = 0; attempt < 200; attempt++) {
+            const response = await fetch(`${ROUTE}/result?id=${encodeURIComponent(startBody.id)}`, { cache: 'no-store' })
+            const type = response.headers.get('content-type') ?? ''
+            if (response.ok && type.startsWith('image/')) {
+              const blob = await response.blob()
+              deliver(new File([blob], screenshotName(), { type: 'image/png', lastModified: Date.now() }))
+              return
+            }
+            const body = await response.json().catch(() => ({}))
+            if (response.ok && body.state === 'pending') continue
+            report(body, response.status)
+            return
+          }
+          show({ level: 'info', text: t('timeout') })
+        } catch (error) {
+          show({ level: 'error', text: t('failed', { message: error instanceof Error ? error.message : String(error) }) })
+        } finally {
+          jobRef.current = undefined
+          if (mounted.current) setCapturing(false)
+        }
+      }, [capturing, disabled, hides, claimPasteRoute, deliver, report, show, t])
+
+      // Hotkey presses go to the composer that last had focus (else the first one mounted).
+      const captureRef = useRef(capture)
+      captureRef.current = capture
+      const ready = status?.supported === true && !uploadDenied
+      useEffect(() => {
+        if (!ready) return
+        const taker = () => { void captureRef.current({ type: 'hotkey', shiftKey: false }) }
+        const release = hotkeys.take(taker)
+        // Join at the back so an already focused composer keeps the hotkey.
+        hotkeys.takers = [...hotkeys.takers.filter(h => h !== taker), taker]
+        const card = buttonRef.current?.closest('[data-composer-card]')
+        const onFocus = () => { hotkeys.take(taker) }
+        card?.addEventListener('focusin', onFocus)
+        return () => { card?.removeEventListener('focusin', onFocus); release() }
+      }, [ready])
+
+      if (!ready) return null
+      const label = capturing ? t('capturing') : t('label')
+      const windowHint = canChoose ? t(hides ? 'tooltipHiding' : 'tooltipKeeping') : null
+      const keysHint = t(status.editor === 'fallback' ? 'tooltipFallback' : 'tooltipKeys')
+      const activeHotkey = canHotkey && hotkeyStatus.ok && hotkeyChoice.key !== '' ? hotkeyLabel(hotkeyChoice) : ''
+      const hotkeyHint = activeHotkey === '' ? null : t('tooltipHotkey', { key: activeHotkey })
+      const description = [t('tooltip'), keysHint, windowHint, hotkeyHint].filter(Boolean).join('. ')
+      let hotkeyWarning = null
+      if (canHotkey && !hotkeyStatus.ok) {
+        hotkeyWarning = hotkeyStatus.message === 'taken' ? t('hotkeyTaken')
+          : hotkeyStatus.message === 'stale' ? t('hotkeyStale')
+            : t('hotkeyFailed', { message: hotkeyStatus.message })
+      }
+
+      const menuItem = (key, checked, text, onSelect, trailing) => h('button', {
+        key,
+        type: 'button',
+        role: 'menuitemradio',
+        className: 'dsh-shot-item',
+        'aria-checked': checked,
+        tabIndex: -1,
+        onClick: onSelect,
+      },
+      h('span', { className: 'dsh-shot-item-label' }, text),
+      trailing ? h('span', { className: 'dsh-shot-keys' }, trailing) : null,
+      h('span', { className: 'dsh-shot-check' }, checked ? h(CheckIcon) : null))
+
+      let action = null
+      if (notice?.action === 'settings') {
+        action = h('button', { ref: primaryRef, type: 'button', className: 'dsh-shot-action', 'data-primary': '', onClick: openSettings }, t('openSettings'))
+      } else if (notice?.action === 'retry') {
+        action = h('button', { ref: primaryRef, type: 'button', className: 'dsh-shot-action', 'data-primary': '', onClick: () => { deliver(notice.file) } }, t('retry'))
+      }
+
+      // Keep the editor's focus and caret, as the host's own composer buttons do.
+      const keepFocus = (event) => { if (event.button === 0) event.preventDefault() }
+
+      return h(React.Fragment, null,
+        h('span', { ref: splitRef, className: 'dsh-shot-split', 'data-split': hasMenu ? '' : undefined },
+          h('button', {
+            ref: buttonRef,
+            type: 'button',
+            className: 'dsh-shot-btn',
+            'aria-label': label,
+            'aria-describedby': descriptionId,
+            'aria-busy': capturing,
+            disabled,
+            onMouseDown: keepFocus,
+            onClick: capture,
+            onMouseEnter: () => { setHover(true) },
+            onMouseLeave: () => { setHover(false) },
+            onFocus: (event) => { if (event.currentTarget.matches(':focus-visible')) setHover(true) },
+            onBlur: () => { setHover(false) },
+          }, h(ScissorsIcon, { busy: capturing }), h('span', { id: descriptionId, className: 'dsh-shot-hidden' }, description)),
+          hasMenu && h('button', {
+            ref: caretRef,
+            type: 'button',
+            className: 'dsh-shot-btn dsh-shot-caret',
+            'aria-label': t('options'),
+            'aria-haspopup': 'menu',
+            'aria-expanded': menuOpen,
+            'aria-controls': menuOpen ? menuId : undefined,
+            disabled: disabled || capturing,
+            onMouseDown: keepFocus,
+            onClick: () => { setMenuOpen(open => !open) },
+            onKeyDown: (event) => {
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setMenuOpen(true) }
+            },
+          }, h(CaretIcon))),
+        tipOpen && h(Floating, { anchor: splitRef, align: 'center', className: 'dsh-shot-tip', role: 'tooltip', 'aria-hidden': true },
+          t('tooltip'),
+          h('small', null, keysHint),
+          windowHint !== null ? h('small', null, windowHint) : null,
+          hotkeyHint !== null ? h('small', null, hotkeyHint) : null),
+        menuOpen && h(Floating, {
+          anchor: splitRef, align: 'start', nodeRef: menuRef, className: 'dsh-shot-menu',
+          id: menuId, role: 'menu', 'aria-label': t('options'),
+        },
+        canChoose && h('div', { className: 'dsh-shot-group', role: 'presentation' }, t('windowGroup')),
+        canChoose && menuItem('hide', hides, t('hideWindow'), () => { choose('hide') }),
+        canChoose && menuItem('keep', !hides, t('keepWindow'), () => { choose('keep') }),
+        canChoose && canHotkey && h('div', { className: 'dsh-shot-sep', role: 'separator' }),
+        canHotkey && h('div', { className: 'dsh-shot-group', role: 'presentation' }, t('hotkeyGroup')),
+        ...(canHotkey ? HOTKEY_CHOICES.map(choice => menuItem(
+          'hotkey-' + choice.id, hotkeyChoice.id === choice.id,
+          choice.key === '' ? t('hotkeyOff') : hotkeyLabel(choice),
+          () => { chooseHotkey(choice) },
+        )) : []),
+        hotkeyWarning !== null && h('div', { className: 'dsh-shot-warn', role: 'alert' }, hotkeyWarning)),
+        notice !== null && h(Floating, {
+          key: notice.seq, anchor: buttonRef, align: 'start', nodeRef: noticeRef, className: 'dsh-shot-notice',
+          role: notice.action === undefined ? 'status' : 'alert', 'data-level': notice.level,
+        },
+        h('p', null, notice.text),
+        h('div', { className: 'dsh-shot-actions' },
+          h('button', { type: 'button', className: 'dsh-shot-action', onClick: closeNotice }, t('dismiss')),
+          action)))
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, 'zh', zh), 'screenshot: zh dictionary')
+        ctx.effect(() => ctx.locale.register(NS, 'en', en), 'screenshot: en dictionary')
+        ctx.effect(() => {
+          const style = document.createElement('style')
+          style.dataset.plugin = '@local/dsh-screenshot'
+          style.textContent = CSS
+          document.head.appendChild(style)
+          return () => { style.remove() }
+        }, 'screenshot: styles')
+        ctx.effect(() => () => { support.dispose() }, 'screenshot: status retry')
+        ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+          name: 'conversation.input.left', id: 'local-screenshot', order: 10, locale: NS,
+          label: () => ctx.locale.bind(NS)('label'),
+        }, ScreenshotButton))
+      },
+    }
+  },
+})

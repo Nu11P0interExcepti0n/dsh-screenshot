@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Build output: the editor is compiled on the user's machine into ~/Library/Caches/dsh-screenshot/
+*.tmp
+dsh-screenshot-editor*
+selftest-output/
+
+# Editors
+.vscode/
+.idea/
+*.swp

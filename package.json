@@ -1,0 +1,28 @@
+{
+  "name": "@local/dsh-screenshot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Take a screenshot from the composer, annotate or blur it, and attach it to the draft (macOS)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nu11P0interExcepti0n/dsh-screenshot.git"
+  },
+  "os": ["darwin"],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "daemon.js", "client.js", "native/*.swift", "cordis.patch.yml", "locale/*.json", "icon.svg", "README.md", "LICENSE"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}

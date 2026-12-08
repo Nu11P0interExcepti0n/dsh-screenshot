@@ -1,0 +1,282 @@
+/**
+ * Host half of the screenshot bundle. A capture runs in the plugin's own editor
+ * (native/*.swift, built once and kept running, see daemon.js): region selection with
+ * window snapping, then rectangle, ellipse, arrow, pen, mosaic, text and number tools, and
+ * send, copy, save or cancel. Without a Swift compiler the plugin falls back to macOS
+ * `screencapture -i` (selection only).
+ *
+ * Routes (inside Connection's authentication fence, owner only):
+ *   GET  /api/local-screenshot/status           support, window options, editor state, hotkey
+ *   POST /api/local-screenshot/capture          start a job; ?window=hide|keep, ?lang=zh|en
+ *        202 {id} | 409 busy | 503 unloading
+ *   GET  /api/local-screenshot/result?id=…      wait up to 25 s for the job
+ *        200 image/png (send) | 200 {state:'pending'|'copied'|'saved'|'cancelled'|'failed'|'permission'} | 404
+ *   POST /api/local-screenshot/cancel?id=…      stop a running job
+ *   GET  /api/local-screenshot/events?after=N   wait up to 25 s for hotkey presses after N
+ *   POST /api/local-screenshot/hotkey           body {key, modifiers}; key '' turns it off
+ *   POST /api/local-screenshot/permission       open the Screen Recording settings pane
+ */
+import { randomUUID } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { CACHE_DIR, createEditorBuilder, EditorDaemon, EditorUnavailable, run } from './daemon.js'
+
+export const inject = ['connection']
+
+/** Raised with every Host protocol change; the page compares it to find a stale Host. */
+export const HOST_VERSION = 3
+const BASE = '/api/local-screenshot'
+const SCREENCAPTURE = '/usr/sbin/screencapture'
+const OPEN = '/usr/bin/open'
+/** The editor closes itself after 10 idle minutes; this is the Host's outer bound for the fallback. */
+const CAPTURE_TIMEOUT_MS = 30 * 60 * 1000
+/** One poll waits at most this long, well below the Desktop forwarder's 300 s response timeout. */
+const POLL_WAIT_MS = 25_000
+/** A finished job's result is kept this long for a page that reconnects. */
+const RESULT_TTL_MS = 2 * 60 * 1000
+const SCREEN_RECORDING_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
+const MODIFIERS = new Set(['command', 'option', 'control', 'shift'])
+
+/** The `.app` bundle that owns this Host process, or undefined outside the Desktop app. */
+function appBundlePath() {
+  const match = /^(.+?\.app)\/Contents\/MacOS\//u.exec(process.execPath)
+  return match === null ? undefined : match[1]
+}
+
+const NO_STORE = { 'cache-control': 'no-store' }
+const json = (status, body) => Response.json(body, { status, headers: NO_STORE })
+const empty = status => new Response(null, { status, headers: NO_STORE })
+
+/** Resolve after `ms`, or earlier when `signal` aborts or `wake` is called. */
+function waitFor(ms, signal, waiters) {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); waiters?.delete(done); resolve() }
+    const timer = setTimeout(done, ms)
+    signal?.addEventListener('abort', done, { once: true })
+    waiters?.add(done)
+  })
+}
+
+export function apply(ctx, config) {
+  const hideWindow = config?.hideWindow !== false
+  const supported = process.platform === 'darwin'
+  const bundle = supported ? appBundlePath() : undefined
+  const lifetime = new AbortController()
+  const builder = createEditorBuilder(ctx.logger)
+  /** The running or recently finished capture; only one at a time. */
+  let job
+  /** Hotkey presses: a counter the page long-polls, and the current registration. */
+  let hotkeySeq = 0
+  const hotkeyWaiters = new Set()
+  let hotkey = { key: '', modifiers: [], ok: true, message: 'off' }
+  let editorState = 'building'
+
+  const daemon = new EditorDaemon({
+    builder,
+    logger: ctx.logger,
+    onEvent(message) {
+      if (message.event === 'hotkey') {
+        hotkeySeq += 1
+        for (const wake of [...hotkeyWaiters]) wake()
+      } else if (message.event === 'hotkeyStatus') {
+        hotkey = { ...hotkey, ok: message.ok === true, message: String(message.message ?? '') }
+      }
+    },
+    onExit() {
+      // Restart in the background so the next capture and the hotkey keep working.
+      setTimeout(() => { if (!lifetime.signal.aborted) void warm() }, 1000).unref?.()
+    },
+  })
+
+  /** Build and start the editor ahead of the first click, and re-register a saved hotkey. */
+  async function warm() {
+    try {
+      await daemon.ensure()
+      editorState = 'ready'
+      if (hotkey.key !== '') await daemon.setHotkey(hotkey.key, hotkey.modifiers)
+    } catch (error) {
+      editorState = error instanceof EditorUnavailable ? 'fallback' : 'building'
+      if (!(error instanceof EditorUnavailable)) ctx.logger?.warn?.('screenshot: editor start failed', error)
+    }
+  }
+  if (supported) void warm()
+
+  function finishJob(target, outcome) {
+    target.outcome = outcome
+    for (const wake of [...target.waiters]) wake()
+    const timer = setTimeout(() => { if (job === target) job = undefined }, RESULT_TTL_MS)
+    timer.unref?.()
+  }
+
+  /** The system selection tool, used when the editor cannot be built (the window stays visible). */
+  async function captureFallback(target) {
+    const { signal } = target.controller
+    let directory
+    try {
+      directory = await mkdtemp(join(tmpdir(), 'dsh-screenshot-'))
+      const file = join(directory, 'screenshot.png')
+      const result = await run(SCREENCAPTURE, ['-i', '-t', 'png', file], { signal, timeout: CAPTURE_TIMEOUT_MS })
+      signal.throwIfAborted()
+      let bytes
+      try { bytes = await readFile(file) } catch (error) { if (error?.code !== 'ENOENT') throw error }
+      if (bytes !== undefined && bytes.byteLength > 0) finishJob(target, { state: 'image', bytes, fallback: true })
+      else if (result.stderr !== '') finishJob(target, { state: 'failed', message: result.stderr })
+      else finishJob(target, { state: 'cancelled' })
+    } finally {
+      if (directory !== undefined) await rm(directory, { recursive: true, force: true }).catch(() => {})
+    }
+  }
+
+  async function runCapture(target, { wantHide, lang }) {
+    const { signal } = target.controller
+    let directory
+    try {
+      directory = await mkdtemp(join(tmpdir(), 'dsh-screenshot-'))
+      const output = join(directory, 'screenshot.png')
+      let result
+      try {
+        result = await daemon.capture({
+          id: target.id, output, lang,
+          ...(wantHide ? { hidePid: process.ppid, hideBundle: bundle } : {}),
+        }, signal)
+      } catch (error) {
+        if (!(error instanceof EditorUnavailable)) throw error
+        editorState = 'fallback'
+        ctx.logger?.warn?.('screenshot: using screencapture fallback:', error.message)
+        await captureFallback(target)
+        return
+      }
+      signal.throwIfAborted()
+      // The editor brought the hidden window back; bring this app to the front too.
+      if (result.restored === true && bundle !== undefined) await run(OPEN, [bundle])
+      switch (result.action) {
+        case 'send': finishJob(target, { state: 'image', bytes: await readFile(output) }); break
+        case 'copy': finishJob(target, { state: 'copied' }); break
+        case 'save': finishJob(target, { state: 'saved', path: result.path }); break
+        case 'permission': finishJob(target, { state: 'permission' }); break
+        case 'busy': finishJob(target, { state: 'busy' }); break
+        case 'cancel': finishJob(target, { state: 'cancelled' }); break
+        default: finishJob(target, { state: 'failed', message: result.message ?? 'The screenshot editor failed.' })
+      }
+    } catch (error) {
+      if (signal.aborted) finishJob(target, { state: lifetime.signal.aborted ? 'unloading' : 'cancelled' })
+      else {
+        ctx.logger?.warn?.('screenshot: capture failed', error)
+        finishJob(target, { state: 'failed', message: error instanceof Error ? error.message : String(error) })
+      }
+    } finally {
+      if (directory !== undefined) await rm(directory, { recursive: true, force: true }).catch(() => {})
+    }
+  }
+
+  function start(request) {
+    if (!supported) return json(501, { code: 'unsupported', message: 'Screenshots need a macOS Host.' })
+    if (lifetime.signal.aborted) return json(503, { code: 'unloading' })
+    if (job !== undefined && job.outcome === undefined) return json(409, { code: 'busy', id: job.id })
+    // The page sends its dropdown choice as window=hide|keep; hideWindow is the default for pages that send none.
+    const params = new URL(request.url).searchParams
+    const requested = params.get('window')
+    const keepWindow = requested === 'keep'
+      || (requested !== 'hide' && (params.get('keepWindow') === '1' || !hideWindow))
+    const wantHide = !keepWindow && bundle !== undefined
+    const lang = params.get('lang') === 'en' ? 'en' : 'zh'
+    const controller = new AbortController()
+    lifetime.signal.addEventListener('abort', () => { controller.abort() }, { once: true })
+    const target = { id: randomUUID(), controller, waiters: new Set(), outcome: undefined }
+    job = target
+    target.done = runCapture(target, { wantHide, lang })
+    return json(202, { id: target.id })
+  }
+
+  async function result(request) {
+    const id = new URL(request.url).searchParams.get('id')
+    const target = job
+    if (target === undefined || target.id !== id) return json(404, { code: 'unknown' })
+    if (target.outcome === undefined) await waitFor(POLL_WAIT_MS, request.signal, target.waiters)
+    const outcome = target.outcome
+    if (outcome === undefined) return json(200, { state: 'pending' })
+    if (outcome.state === 'image') {
+      const headers = { 'content-type': 'image/png', ...NO_STORE }
+      if (outcome.fallback === true) headers['x-screenshot-fallback'] = '1'
+      return new Response(outcome.bytes, { status: 200, headers })
+    }
+    return json(200, outcome.state === 'saved' ? { state: 'saved', path: outcome.path } : outcome)
+  }
+
+  function cancel(request) {
+    const id = new URL(request.url).searchParams.get('id')
+    if (job !== undefined && job.id === id && job.outcome === undefined) job.controller.abort()
+    return empty(204)
+  }
+
+  async function events(request) {
+    const after = Number(new URL(request.url).searchParams.get('after') ?? '-1')
+    // A page that has not seen any press yet learns the current counter without waiting.
+    if (after >= 0 && hotkeySeq <= after) await waitFor(POLL_WAIT_MS, request.signal, hotkeyWaiters)
+    // The current registration lets a page restore its saved hotkey after the Host restarts.
+    return json(200, { seq: hotkeySeq, hotkey: { key: hotkey.key, modifiers: hotkey.modifiers } })
+  }
+
+  async function setHotkey(request) {
+    if (!supported) return json(501, { code: 'unsupported' })
+    let body
+    try { body = await request.json() } catch { return json(400, { code: 'invalid' }) }
+    const key = typeof body?.key === 'string' ? body.key.trim().toUpperCase() : ''
+    const modifiers = Array.isArray(body?.modifiers) ? body.modifiers.filter(m => MODIFIERS.has(m)) : []
+    if (!/^(|[A-Z0-9]|F([1-9]|1[0-2]))$/u.test(key)) return json(400, { code: 'invalid', message: 'unsupported key' })
+    hotkey = { key, modifiers, ok: true, message: key === '' ? 'off' : 'pending' }
+    try {
+      await daemon.setHotkey(key, modifiers)
+    } catch (error) {
+      hotkey = { ...hotkey, ok: false, message: error instanceof Error ? error.message : String(error) }
+      return json(200, { hotkey })
+    }
+    // The editor answers with a hotkeyStatus event; give it a moment before reporting.
+    for (let i = 0; i < 20 && hotkey.message === 'pending'; i++) await waitFor(25)
+    return json(200, { hotkey })
+  }
+
+  const routes = [
+    [`${BASE}/status`, ['GET'], () => json(200, {
+      version: HOST_VERSION, supported, canHideWindow: bundle !== undefined, hideWindow, editor: editorState, hotkey,
+    })],
+    [`${BASE}/capture`, ['POST'], start],
+    [`${BASE}/result`, ['GET'], result],
+    [`${BASE}/cancel`, ['POST'], cancel],
+    [`${BASE}/events`, ['GET'], events],
+    [`${BASE}/hotkey`, ['POST'], setHotkey],
+    [`${BASE}/permission`, ['POST'], async () => {
+      if (!supported) return json(501, { code: 'unsupported' })
+      const opened = await run(OPEN, [SCREEN_RECORDING_SETTINGS])
+      return opened.error === null ? empty(204) : json(500, { code: 'failed', message: opened.stderr || String(opened.error) })
+    }],
+  ]
+  // Each route registers on its own, so one failure cannot leave the others missing.
+  const registered = {}
+  for (const [path, methods, handler] of routes) {
+    try {
+      ctx.effect(() => ctx.connection.fetch.register({
+        path, methods, requestBody: 'buffered', fetch: request => Promise.resolve(handler(request)),
+      }), `screenshot: ${path}`)
+      registered[path] = 'ok'
+    } catch (error) {
+      registered[path] = error instanceof Error ? error.message : String(error)
+      ctx.logger?.warn?.('screenshot: route registration failed', path, error)
+    }
+  }
+  // A small record of this activation, for diagnosing a page that reports a missing route.
+  void mkdir(CACHE_DIR, { recursive: true })
+    .then(() => writeFile(join(CACHE_DIR, 'host-state.json'), JSON.stringify({
+      version: HOST_VERSION, pid: process.pid, startedAt: new Date().toISOString(), routes: registered,
+    }, null, 2)))
+    .catch(() => {})
+
+  ctx.effect(() => async () => {
+    // Unloading stops a running capture, lets the editor restore any hidden window, and ends it.
+    lifetime.abort()
+    for (const wake of [...hotkeyWaiters]) wake()
+    await job?.done
+    await daemon.close()
+  }, 'screenshot: editor process')
+}
