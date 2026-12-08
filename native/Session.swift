@@ -29,6 +29,8 @@ final class CaptureSession {
   var windows: [OverlayWindow] = []
   var views: [OverlayView] = []
   var hiddenApp: NSRunningApplication?
+  /// The app in front when the capture started; it gets keyboard focus back afterwards.
+  var previousApp: NSRunningApplication?
   var finished = false
   var lastInput = Date()
   var monitor: Any?
@@ -41,6 +43,8 @@ final class CaptureSession {
   }
 
   func start() {
+    let front = NSWorkspace.shared.frontmostApplication
+    if front?.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp = front }
     guard CGPreflightScreenCaptureAccess() else {
       CGRequestScreenCaptureAccess()
       report(["action": "permission"])
@@ -180,10 +184,15 @@ final class CaptureSession {
     var out = result
     out["id"] = request.id
     if let app = hiddenApp {
+      // The Host brings the unhidden app to the front.
       app.unhide()
       out["restored"] = true
+    } else if let app = previousApp, !app.isTerminated {
+      // The overlay took keyboard focus; without this it would land on an unrelated app.
+      app.activate()
     }
     hiddenApp = nil
+    previousApp = nil
     done(out)
   }
 }

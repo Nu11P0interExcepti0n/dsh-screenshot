@@ -89,6 +89,32 @@ func runSelfTest(directory: String) {
   view.redo()
   check(view.annotations.count == items.count - 1, "redo reapplies")
 
+  // ⌥+arrows extend the edge in the arrow's direction; the opposite edge stays put.
+  let before = view.selection
+  view.nudge(123, step: 1, resize: true) // ←
+  check(view.selection.minX == before.minX - 1 && view.selection.maxX == before.maxX, "resize left edge")
+  view.nudge(125, step: 1, resize: true) // ↓
+  check(view.selection.minY == before.minY - 1 && view.selection.maxY == before.maxY, "resize bottom edge")
+  view.nudge(124, step: 1, resize: true) // →
+  check(view.selection.maxX == before.maxX + 1, "resize right edge")
+  view.nudge(126, step: 1, resize: true) // ↑
+  check(view.selection.maxY == before.maxY + 1 && view.selection.minY == before.minY - 1, "resize top edge")
+  view.selection = before
+
+  // Clicking an annotation without moving it must keep the redo history.
+  view.snapshot(); view.annotations.append(items[0]); view.undo()
+  check(!view.future.isEmpty, "redo available")
+  view.selected = nil
+  let click = NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: 170, y: 222), modifierFlags: [],
+                                 timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+  let release = NSEvent.mouseEvent(with: .leftMouseUp, location: CGPoint(x: 170, y: 222), modifierFlags: [],
+                                   timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+  view.tool = nil
+  view.mouseDown(with: click)
+  view.mouseUp(with: release)
+  check(view.selected == 0, "click selects annotation")
+  check(!view.future.isEmpty, "click keeps redo history")
+
   let moved = translated(items[0], dx: 10, dy: -5)
   check(moved.a == CGPoint(x: 100, y: 195) && moved.b == CGPoint(x: 180, y: 240), "translate")
   check(view.constrained(from: .zero, to: CGPoint(x: 10, y: 3), tool: .rect) == CGPoint(x: 10, y: 10), "shift square")

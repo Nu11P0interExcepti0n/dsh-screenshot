@@ -7,8 +7,9 @@
  *
  * Routes (inside Connection's authentication fence, owner only):
  *   GET  /api/local-screenshot/status           support, window options, editor state, hotkey
- *   POST /api/local-screenshot/capture          start a job; ?window=hide|keep, ?lang=zh|en
- *        202 {id} | 409 busy | 503 unloading
+ *   POST /api/local-screenshot/capture          start a job; ?window=hide|keep, ?lang=zh|en,
+ *        ?press=N claims hotkey press N (each press is given to one page only)
+ *        202 {id} | 409 busy | 409 claimed | 503 unloading
  *   GET  /api/local-screenshot/result?id=…      wait up to 25 s for the job
  *        200 image/png (send) | 200 {state:'pending'|'copied'|'saved'|'cancelled'|'failed'|'permission'} | 404
  *   POST /api/local-screenshot/cancel?id=…      stop a running job
@@ -68,6 +69,8 @@ export function apply(ctx, config) {
   let job
   /** Hotkey presses: a counter the page long-polls, and the current registration. */
   let hotkeySeq = 0
+  /** The last press a page claimed with ?press=N on /capture. */
+  let claimedPress = 0
   const hotkeyWaiters = new Set()
   let hotkey = { key: '', modifiers: [], ok: true, message: 'off' }
   let editorState = 'building'
@@ -179,19 +182,29 @@ export function apply(ctx, config) {
   function start(request) {
     if (!supported) return json(501, { code: 'unsupported', message: 'Screenshots need a macOS Host.' })
     if (lifetime.signal.aborted) return json(503, { code: 'unloading' })
+    const params = new URL(request.url).searchParams
+    // Every open page hears a hotkey press; only the first to claim it captures, the others stay quiet.
+    const press = params.get('press')
+    if (press !== null) {
+      const n = Number(press)
+      if (!Number.isInteger(n) || n <= claimedPress || n > hotkeySeq) return json(409, { code: 'claimed' })
+      claimedPress = n
+    }
     if (job !== undefined && job.outcome === undefined) return json(409, { code: 'busy', id: job.id })
     // The page sends its dropdown choice as window=hide|keep; hideWindow is the default for pages that send none.
-    const params = new URL(request.url).searchParams
     const requested = params.get('window')
     const keepWindow = requested === 'keep'
       || (requested !== 'hide' && (params.get('keepWindow') === '1' || !hideWindow))
     const wantHide = !keepWindow && bundle !== undefined
     const lang = params.get('lang') === 'en' ? 'en' : 'zh'
     const controller = new AbortController()
-    lifetime.signal.addEventListener('abort', () => { controller.abort() }, { once: true })
+    const onUnload = () => { controller.abort() }
+    lifetime.signal.addEventListener('abort', onUnload, { once: true })
     const target = { id: randomUUID(), controller, waiters: new Set(), outcome: undefined }
     job = target
+    // Drop the unload listener when the job ends, so captures do not pile up listeners.
     target.done = runCapture(target, { wantHide, lang })
+      .finally(() => { lifetime.signal.removeEventListener('abort', onUnload) })
     return json(202, { id: target.id })
   }
 

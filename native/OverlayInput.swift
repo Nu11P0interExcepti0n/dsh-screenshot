@@ -60,7 +60,7 @@ extension OverlayView {
     }
     if let field = textField, !field.frame.contains(p) { commitText() }
     let inside = local(selection).contains(p)
-    if let index = endpoint(at: p) { snapshot(); drag = .endpoint(index); return }
+    if let index = endpoint(at: p) { drag = .endpoint(index, annotations); return }
     if let index = handle(at: p) { drag = .resize(index, selection); return }
 
     if let kind = tool {
@@ -93,7 +93,7 @@ extension OverlayView {
     if inside, let hit = topAnnotation(at: g, in: annotations) {
       if event.clickCount == 2, annotations[hit].tool == .text { beginText(editing: hit); return }
       if selected != hit { selected = hit; rebuildOptions(); layoutToolbar() }
-      snapshot()
+      // History is recorded on mouse-up, only if the annotation moved, so a click keeps redo.
       drag = .moveItem(g, annotations[hit])
       needsDisplay = true
       return
@@ -141,7 +141,7 @@ extension OverlayView {
     case .moveItem(let start, let original):
       guard let i = selected, annotations.indices.contains(i) else { break }
       annotations[i] = translated(original, dx: g.x - start.x, dy: g.y - start.y)
-    case .endpoint(let index):
+    case .endpoint(let index, _):
       guard let i = selected, annotations.indices.contains(i) else { break }
       if index == 0 { annotations[i].a = g } else { annotations[i].b = g }
     case .none:
@@ -174,8 +174,15 @@ extension OverlayView {
       current = nil
       refreshToolbar()
     case .moveItem(_, let original):
-      // A click without movement is a selection, not an edit.
-      if let i = selected, annotations.indices.contains(i), annotations[i] == original { _ = history.popLast() }
+      // A click without movement is a selection, not an edit: it records nothing.
+      if let i = selected, annotations.indices.contains(i), annotations[i] != original {
+        var before = annotations
+        before[i] = original
+        record(before)
+      }
+      refreshToolbar()
+    case .endpoint(_, let before):
+      if annotations != before { record(before) }
       refreshToolbar()
     default:
       break
@@ -327,7 +334,7 @@ extension OverlayView {
     super.keyDown(with: event)
   }
 
-  /// Arrow keys move the selected annotation, else the selection; ⌥ resizes the selection's far edge.
+  /// Arrow keys move the selected annotation, else the selection; ⌥ extends the edge in the arrow's direction.
   func nudge(_ keyCode: UInt16, step: CGFloat, resize: Bool) {
     let (dx, dy): (CGFloat, CGFloat) = switch keyCode {
     case 123: (-step, 0)
@@ -347,14 +354,15 @@ extension OverlayView {
     } else if resize {
       // ⌥+arrows extend the edge in the pressed direction: Right the right edge,
       // Left the left edge, Up the top edge, Down the bottom edge. Never out of the screen.
-      var s = selection
+      // Moving the left or bottom edge changes the size too, so the opposite edge stays put.
+      var minX = selection.minX, maxX = selection.maxX, minY = selection.minY, maxY = selection.maxY
       switch keyCode {
-      case 124: s.size.width = max(4, min(s.width + step, frozen.frame.maxX - s.minX))
-      case 123: s.origin.x = max(frozen.frame.minX, s.minX - step)
-      case 126: s.size.height = max(4, min(s.height + step, frozen.frame.maxY - s.minY))
-      default:  s.origin.y = max(frozen.frame.minY, s.minY - step)
+      case 124: maxX = min(maxX + step, frozen.frame.maxX)
+      case 123: minX = max(minX - step, frozen.frame.minX)
+      case 126: maxY = min(maxY + step, frozen.frame.maxY)
+      default:  minY = max(minY - step, frozen.frame.minY)
       }
-      selection = clampToScreen(s)
+      selection = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
     } else {
       var moved = selection.offsetBy(dx: dx, dy: dy)
       moved.origin.x = min(max(moved.minX, frozen.frame.minX), frozen.frame.maxX - moved.width)

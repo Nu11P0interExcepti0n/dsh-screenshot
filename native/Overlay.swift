@@ -10,7 +10,8 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     case resize(Int, CGRect)
     case draw
     case moveItem(CGPoint, Annotation)
-    case endpoint(Int)
+    /// Dragging one endpoint; the annotations as they were before the drag, for undo.
+    case endpoint(Int, [Annotation])
   }
 
   let frozen: Frozen
@@ -241,8 +242,11 @@ final class OverlayView: NSView, NSTextFieldDelegate {
   // MARK: History
 
   /// Record the current annotations before a change, so ⌘Z can restore them.
-  func snapshot() {
-    history.append(annotations)
+  func snapshot() { record(annotations) }
+
+  /// Record a state from before a change that already happened (a finished drag).
+  func record(_ state: [Annotation]) {
+    history.append(state)
     if history.count > 100 { history.removeFirst() }
     future.removeAll()
   }

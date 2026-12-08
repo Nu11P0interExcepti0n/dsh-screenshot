@@ -243,7 +243,13 @@ window.__ModuleLoader__.load({
             const { seq, hotkey: hostKey } = await response.json()
             // A restarted Host starts over at 0 with no hotkey: take its counter and re-send the choice.
             if (hotkeys.seq !== undefined && seq < hotkeys.seq) hotkeys.seq = undefined
-            if (hotkeys.seq !== undefined && seq > hotkeys.seq) hotkeys.takers[0]?.()
+            if (hotkeys.seq !== undefined && seq > hotkeys.seq) {
+              // Every open page hears the press and the Host gives it to the first claim;
+              // a page in a background tab waits a little so a visible page wins.
+              const taker = hotkeys.takers[0]
+              const delay = document.visibilityState === 'visible' ? 0 : 400
+              if (taker !== undefined) setTimeout(() => { taker(seq) }, delay)
+            }
             hotkeys.seq = seq
             failures = 0
             const wanted = hotkeys.choice
@@ -545,9 +551,12 @@ window.__ModuleLoader__.load({
         setCapturing(true)
         try {
           const lang = String(document.documentElement.lang || navigator.language).toLowerCase().startsWith('zh') ? 'zh' : 'en'
-          const query = `?window=${hide ? 'hide' : 'keep'}${hide ? '' : '&keepWindow=1'}&lang=${lang}`
+          const pressQuery = event.type === 'hotkey' ? `&press=${String(event.press)}` : ''
+          const query = `?window=${hide ? 'hide' : 'keep'}${hide ? '' : '&keepWindow=1'}&lang=${lang}${pressQuery}`
           const started = await fetch(`${ROUTE}/capture${query}`, { method: 'POST', cache: 'no-store' })
           const startBody = await started.json().catch(() => ({}))
+          // Another open page took this hotkey press; it shows the result, this page says nothing.
+          if (startBody.code === 'claimed') return
           if (started.status !== 202 || typeof startBody.id !== 'string') { report(startBody, started.status); return }
           jobRef.current = startBody.id
           // The editor can stay open for minutes; each poll waits up to 25 s on the Host.
@@ -579,7 +588,7 @@ window.__ModuleLoader__.load({
       const ready = status?.supported === true && !uploadDenied
       useEffect(() => {
         if (!ready) return
-        const taker = () => { void captureRef.current({ type: 'hotkey', shiftKey: false }) }
+        const taker = (press) => { void captureRef.current({ type: 'hotkey', shiftKey: false, press }) }
         const release = hotkeys.take(taker)
         // Join at the back so an already focused composer keeps the hotkey.
         hotkeys.takers = [...hotkeys.takers.filter(h => h !== taker), taker]

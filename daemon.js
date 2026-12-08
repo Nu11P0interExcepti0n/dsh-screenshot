@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 const NATIVE_DIR = join(dirname(fileURLToPath(import.meta.url)), 'native')
 export const CACHE_DIR = join(homedir(), 'Library', 'Caches', 'dsh-screenshot')
 const XCRUN = '/usr/bin/xcrun'
+const XCODE_SELECT = '/usr/bin/xcode-select'
 const BINARY_PREFIX = 'dsh-screenshot-editor-'
 
 /**
@@ -28,17 +29,41 @@ export function run(file, args, { signal, timeout = 15_000 } = {}) {
   })
 }
 
-/** Build the editor or reuse the cached binary; a failure is retried on the next call. */
+/**
+ * Whether a Swift compiler is installed, checked without running `xcrun`: on a Mac without
+ * developer tools, the /usr/bin/xcrun shim opens the "install command line tools" dialog.
+ */
+async function hasSwiftCompiler() {
+  const selected = await run(XCODE_SELECT, ['-p'])
+  if (selected.error !== null || selected.stdout === '') return false
+  for (const relative of ['usr/bin/swiftc', 'Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc']) {
+    try {
+      if ((await stat(join(selected.stdout, relative))).isFile()) return true
+    } catch {}
+  }
+  return false
+}
+
+const NO_COMPILER = 'Swift compiler unavailable (install the Xcode Command Line Tools).'
+
+/**
+ * Build the editor or reuse the cached binary. A failure is retried on the next call, but the
+ * same sources with the same compiler are not compiled again: they would fail the same way.
+ */
 export function createEditorBuilder(logger) {
   let pending
+  let failed
   async function build() {
     const names = (await readdir(NATIVE_DIR)).filter(name => name.endsWith('.swift')).sort()
     if (names.length === 0) return { reason: 'Editor sources are missing.' }
+    if (!await hasSwiftCompiler()) return { reason: NO_COMPILER }
     const version = await run(XCRUN, ['swiftc', '--version'], { timeout: 60_000 })
-    if (version.error !== null) return { reason: version.stderr || 'Swift compiler unavailable (install the Xcode Command Line Tools).' }
+    if (version.error !== null) return { reason: version.stderr || NO_COMPILER }
     const hash = createHash('sha256').update(version.stdout)
     for (const name of names) hash.update(name).update(await readFile(join(NATIVE_DIR, name)))
-    const binary = join(CACHE_DIR, BINARY_PREFIX + hash.digest('hex').slice(0, 16))
+    const key = hash.digest('hex').slice(0, 16)
+    if (failed?.key === key) return failed.result
+    const binary = join(CACHE_DIR, BINARY_PREFIX + key)
     try {
       if ((await stat(binary)).isFile()) return { binary }
     } catch {}
@@ -49,7 +74,10 @@ export function createEditorBuilder(logger) {
     if (compiled.error !== null) {
       await rm(staging, { force: true })
       logger?.warn?.('screenshot: editor build failed', compiled.stderr)
-      return { reason: compiled.stderr.split('\n').find(line => line.includes('error:')) ?? 'Editor build failed.' }
+      const result = { reason: compiled.stderr.split('\n').find(line => line.includes('error:')) ?? 'Editor build failed.' }
+      // A timeout or a kill may pass on the next try; a compile error will not.
+      if (compiled.error.killed !== true) failed = { key, result }
+      return result
     }
     await chmod(staging, 0o755)
     await rename(staging, binary)
