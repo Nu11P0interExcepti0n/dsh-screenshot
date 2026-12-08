@@ -44,6 +44,9 @@ extension OverlayView {
   // MARK: Mouse
 
   override func mouseDown(with event: NSEvent) {
+    // Multi-display: make the overlay being clicked the key window, so keyboard events
+    // (Return, Esc, tool shortcuts, arrows) act on this screen's selection, not the first one.
+    if let window, window !== NSApp.keyWindow { window.makeKey() }
     let p = convert(event.locationInWindow, from: nil)
     pointer = p
     let g = global(p)
@@ -342,10 +345,15 @@ extension OverlayView {
       snapshot()
       annotations[i] = translated(annotations[i], dx: dx, dy: dy)
     } else if resize {
+      // ⌥+arrows extend the edge in the pressed direction: Right the right edge,
+      // Left the left edge, Up the top edge, Down the bottom edge. Never out of the screen.
       var s = selection
-      s.size.width = max(4, s.width + dx)
-      s.origin.y -= dy
-      s.size.height = max(4, s.height + dy)
+      switch keyCode {
+      case 124: s.size.width = max(4, min(s.width + step, frozen.frame.maxX - s.minX))
+      case 123: s.origin.x = max(frozen.frame.minX, s.minX - step)
+      case 126: s.size.height = max(4, min(s.height + step, frozen.frame.maxY - s.minY))
+      default:  s.origin.y = max(frozen.frame.minY, s.minY - step)
+      }
       selection = clampToScreen(s)
     } else {
       var moved = selection.offsetBy(dx: dx, dy: dy)

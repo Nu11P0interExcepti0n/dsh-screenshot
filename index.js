@@ -34,7 +34,7 @@ const CAPTURE_TIMEOUT_MS = 30 * 60 * 1000
 /** One poll waits at most this long, well below the Desktop forwarder's 300 s response timeout. */
 const POLL_WAIT_MS = 25_000
 /** A finished job's result is kept this long for a page that reconnects. */
-const RESULT_TTL_MS = 2 * 60 * 1000
+const RESULT_TTL_MS = 5 * 60 * 1000
 const SCREEN_RECORDING_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
 const MODIFIERS = new Set(['command', 'option', 'control', 'shift'])
 
@@ -90,6 +90,7 @@ export function apply(ctx, config) {
   })
 
   /** Build and start the editor ahead of the first click, and re-register a saved hotkey. */
+  let warmTimer
   async function warm() {
     try {
       await daemon.ensure()
@@ -98,6 +99,11 @@ export function apply(ctx, config) {
     } catch (error) {
       editorState = error instanceof EditorUnavailable ? 'fallback' : 'building'
       if (!(error instanceof EditorUnavailable)) ctx.logger?.warn?.('screenshot: editor start failed', error)
+      // Retry in the background: installing the Xcode Command Line Tools (or fixing the build)
+      // later restores the editor without reloading the plugin.
+      clearTimeout(warmTimer)
+      warmTimer = setTimeout(() => { if (!lifetime.signal.aborted) void warm() }, 30_000)
+      warmTimer.unref?.()
     }
   }
   if (supported) void warm()
@@ -276,7 +282,10 @@ export function apply(ctx, config) {
     // Unloading stops a running capture, lets the editor restore any hidden window, and ends it.
     lifetime.abort()
     for (const wake of [...hotkeyWaiters]) wake()
-    await job?.done
+    // Wait for the capture to finish, but never block unloading on a hung editor.
+    if (job !== undefined) {
+      await Promise.race([job.done.catch(() => {}), new Promise(resolve => setTimeout(resolve, 5000))])
+    }
     await daemon.close()
   }, 'screenshot: editor process')
 }

@@ -159,8 +159,13 @@ export class EditorDaemon {
     await this.ensure()
     signal?.throwIfAborted()
     return await new Promise((resolve) => {
-      this.waiting.set(request.id, resolve)
-      signal?.addEventListener('abort', () => { this.send({ cmd: 'cancel', id: request.id }) }, { once: true })
+      const onAbort = () => { this.send({ cmd: 'cancel', id: request.id }) }
+      const finish = (value) => {
+        signal?.removeEventListener('abort', onAbort)
+        resolve(value)
+      }
+      this.waiting.set(request.id, finish)
+      signal?.addEventListener('abort', onAbort, { once: true })
       this.send({ cmd: 'capture', ...request })
     })
   }
