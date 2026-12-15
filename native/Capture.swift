@@ -18,6 +18,8 @@ final class Frozen {
   }
 
   /// The whole display pixelated once (9 pt blocks); mosaic strokes draw it through a clip.
+  /// Every block is jittered a little: plain block averages of known-font text can be matched
+  /// against rendered guesses. That only slows recovery down; the opaque cover is the safe choice.
   lazy var pixelated: CGImage? = {
     let block = 9 * scale
     let w = max(1, Int((CGFloat(image.width) / block).rounded(.up)))
@@ -29,6 +31,22 @@ final class Frozen {
     // Scale so every block maps to exactly one pixel, keeping the grid aligned to the display origin.
     context.draw(image, in: CGRect(x: 0, y: CGFloat(h) - CGFloat(image.height) / block,
                                    width: CGFloat(image.width) / block, height: CGFloat(image.height) / block))
+    if let data = context.data {
+      let row = context.bytesPerRow
+      let bytes = data.bindMemory(to: UInt8.self, capacity: row * h)
+      for y in 0..<h {
+        for x in 0..<w {
+          let i = y * row + x * 4
+          let alpha = Int(bytes[i + 3])
+          // Mostly a brightness shift, so blocks keep their hue instead of turning colorful.
+          let shift = Int.random(in: -14...14)
+          for c in 0..<3 {
+            // Premultiplied: a channel never exceeds alpha.
+            bytes[i + c] = UInt8(min(max(Int(bytes[i + c]) + shift + Int.random(in: -3...3), 0), alpha))
+          }
+        }
+      }
+    }
     return context.makeImage()
   }()
 

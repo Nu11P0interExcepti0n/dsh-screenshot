@@ -43,7 +43,17 @@ struct Annotation: Equatable {
   var fontSize: CGFloat = 20
   /// Mosaic only: a brush stroke along `points` (true) or the rectangle a–b (false).
   var brush = false
+  /// Mosaic only: an opaque box instead of pixels, for passwords and keys (pixelation can be reversed).
+  var solid = false
 }
+
+/// How the mosaic tool covers: a pixelating brush, a pixelated box, or an opaque box.
+enum MosaicMode: String, CaseIterable {
+  case brush, rect, solid
+}
+
+/// The opaque cover color: near-black, the same on light and dark content.
+let coverColor = NSColor(srgbRed: 0.11, green: 0.11, blue: 0.12, alpha: 1)
 
 let palette: [NSColor] = [
   NSColor(srgbRed: 0.96, green: 0.26, blue: 0.21, alpha: 1),
@@ -53,7 +63,7 @@ let palette: [NSColor] = [
   NSColor(srgbRed: 1.00, green: 1.00, blue: 1.00, alpha: 1),
   NSColor(srgbRed: 0.10, green: 0.10, blue: 0.10, alpha: 1),
 ]
-let accent = NSColor(srgbRed: 0.16, green: 0.54, blue: 1.0, alpha: 1)
+let accent = NSColor(srgbRed: 0.04, green: 0.52, blue: 1.0, alpha: 1)
 
 /// Three sizes per tool: stroke widths, mosaic brush diameters, marker radii and font sizes.
 let strokeWidths: [CGFloat] = [2, 3, 5]
@@ -150,8 +160,12 @@ enum Prefs {
     store.set(index, forKey: "size.\(tool.rawValue)")
   }
 
-  static var mosaicBrush: Bool {
-    get { store.object(forKey: "mosaicBrush") as? Bool ?? true }
-    set { store.set(newValue, forKey: "mosaicBrush") }
+  /// Older versions kept only brush on/off; that choice carries over.
+  static var mosaicMode: MosaicMode {
+    get {
+      if let raw = store.string(forKey: "mosaicMode"), let mode = MosaicMode(rawValue: raw) { return mode }
+      return (store.object(forKey: "mosaicBrush") as? Bool ?? true) ? .brush : .rect
+    }
+    set { store.set(newValue.rawValue, forKey: "mosaicMode") }
   }
 }

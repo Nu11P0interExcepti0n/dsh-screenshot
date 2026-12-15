@@ -15,14 +15,19 @@ func runSelfTest(directory: String) {
   context.setFillColor(NSColor(white: 0.15, alpha: 1).cgColor); context.fill(CGRect(x: 0, y: 0, width: pixelWidth, height: side))
   // Draw the text in a flipped context with an explicit rect, so its position is exact:
   // memory rows 884..948, i.e. view y 166..198, x 80..380 (the dark strip the mosaic covers).
+  // The flipped flag alone does not move the origin: flip the CTM too, or the text lands mirrored at the top.
+  context.saveGState()
+  context.translateBy(x: 0, y: CGFloat(pixelHeight))
+  context.scaleBy(x: 1, y: -1)
   NSGraphicsContext.saveGraphicsState()
   let flipped = NSGraphicsContext(cgContext: context, flipped: true)
   NSGraphicsContext.current = flipped
   ("Sample text 0123456789 ABCDEFG" as NSString).draw(
     with: CGRect(x: 160, y: 884, width: 600, height: 64),
     options: [.usesLineFragmentOrigin],
-    attributes: [.font: NSFont.systemFont(ofSize: 40, weight: .regular), .foregroundColor: NSColor.black])
+    attributes: [.font: NSFont.systemFont(ofSize: 40, weight: .regular), .foregroundColor: NSColor.white])
   NSGraphicsContext.restoreGraphicsState()
+  context.restoreGState()
   let image = context.makeImage()!
   guard let screen = NSScreen.main ?? NSScreen.screens.first else { fail("no screen") }
   let frozen = Frozen(screen: screen, frame: CGRect(x: 0, y: 0, width: side, height: side), image: image, scale: 2)
@@ -34,12 +39,14 @@ func runSelfTest(directory: String) {
   var label = Annotation(tool: .text, a: CGPoint(x: 110, y: 470), b: .zero, color: palette[0], width: 3)
   label.text = tr("标注文字 Abc", "Label text Abc")
   label.fontSize = 24
-  // Brush mosaic: a wavy dab across the right part of the text strip (right of the box mosaic).
+  // The three redaction treatments side by side across the text strip — a pixelated box, a
+  // pixelated brush stroke, then an opaque cover — so the export shows what each one does.
+  // Brush mosaic: a wavy dab between the box and the cover.
   var brush = Annotation(tool: .mosaic, a: .zero, b: .zero, color: palette[0], width: 26)
   brush.brush = true
-  brush.points = (0..<20).map { i in CGPoint(x: 282 + CGFloat(i) * 5, y: 183 + 3 * sin(CGFloat(i) / 3)) }
+  brush.points = (0..<20).map { i in CGPoint(x: 212 + CGFloat(i) * 5, y: 183 + 3 * sin(CGFloat(i) / 3)) }
   // Box mosaic: covers the left part of the text strip, so the exported image shows it blurred.
-  var boxMosaic = Annotation(tool: .mosaic, a: CGPoint(x: 80, y: 168), b: CGPoint(x: 272, y: 198), color: palette[0], width: 26)
+  var boxMosaic = Annotation(tool: .mosaic, a: CGPoint(x: 80, y: 168), b: CGPoint(x: 200, y: 198), color: palette[0], width: 26)
   boxMosaic.brush = false
   view.annotations = [
     Annotation(tool: .rect, a: CGPoint(x: 90, y: 200), b: CGPoint(x: 170, y: 245), color: palette[0], width: 3),
@@ -55,17 +62,41 @@ func runSelfTest(directory: String) {
     marker.text = String(n)
     view.annotations.append(marker)
   }
+  // Solid cover over the right end of the text strip (index 9), for the opaque-cover check below.
+  var cover = Annotation(tool: .mosaic, a: CGPoint(x: 314, y: 168), b: CGPoint(x: 380, y: 198), color: palette[0], width: 26)
+  cover.solid = true
+  view.annotations.append(cover)
   view.enterEditing()
   // Select the arrow to show the edit box and endpoint handles.
   view.selected = 2
   view.rebuildOptions()
   view.layoutToolbar()
+  // Show the hover tip of the redact tool.
+  view.tipButton = view.toolButtons[.mosaic]
 
   guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fail("no rep") }
   view.cacheDisplay(in: view.bounds, to: rep)
   try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: directory + "/overlay.png"))
   let export = renderSelection(view.selection, frozen: frozen, annotations: view.annotations)!
   try! pngData(export)!.write(to: URL(fileURLWithPath: directory + "/export.png"))
+
+  // The redact tool's options (modes and sizes), without touching the saved preferences.
+  view.selected = nil
+  view.tool = .mosaic
+  view.mosaicMode = .brush
+  view.tipButton = nil
+  view.rebuildOptions()
+  view.layoutToolbar()
+  view.tipButton = view.modeButtons.last
+  if let rep2 = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+    view.cacheDisplay(in: view.bounds, to: rep2)
+    try! rep2.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: directory + "/overlay-redact.png"))
+  }
+  view.tool = nil
+  view.tipButton = nil
+  view.selected = 2
+  view.rebuildOptions()
+  view.layoutToolbar()
 
   // Behavior checks (indices match the annotation order above).
   var problems: [String] = []
@@ -77,12 +108,30 @@ func runSelfTest(directory: String) {
   check(topAnnotation(at: CGPoint(x: 327, y: 235), in: items) == 2, "hit arrow shaft")
   check(topAnnotation(at: CGPoint(x: 400, y: 440), in: items) == 7, "hit marker 1")
   check(topAnnotation(at: CGPoint(x: 115, y: 472), in: items) == 6, "hit text")
-  check(topAnnotation(at: CGPoint(x: 325, y: 183), in: items) == 5, "hit mosaic brush")
+  check(topAnnotation(at: CGPoint(x: 255, y: 183), in: items) == 5, "hit mosaic brush")
+  check(topAnnotation(at: CGPoint(x: 345, y: 183), in: items) == 9, "hit solid cover")
+
+  // The solid cover is opaque in the export: its center holds the cover color, not the white below.
+  let coverHex = pixelHex(export, at: CGPoint(x: 345 - view.selection.minX, y: 183 - view.selection.minY),
+                          scale: 2, viewHeight: view.selection.height) ?? "nil"
+  let expected = coverColor.usingColorSpace(.sRGB)!
+  let close = { (hex: String) -> Bool in
+    guard hex.count == 7, let v = Int(hex.dropFirst(), radix: 16) else { return false }
+    let parts = [(v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF]
+    let want = [expected.redComponent, expected.greenComponent, expected.blueComponent].map { Int(($0 * 255).rounded()) }
+    return zip(parts, want).allSatisfy { abs($0 - $1) <= 2 }
+  }
+  check(close(coverHex), "solid cover color \(coverHex)")
+  // The pixelated box mosaic hides the text: its blocks differ from the original pixels there.
+  let original = pixelHex(image, at: CGPoint(x: 120, y: 182), scale: 2, viewHeight: CGFloat(side))
+  let blurred = pixelHex(export, at: CGPoint(x: 120 - view.selection.minX, y: 182 - view.selection.minY),
+                         scale: 2, viewHeight: view.selection.height)
+  check(blurred != nil && original != blurred, "box mosaic changes pixels")
 
   view.snapshot()
   view.annotations.remove(at: 7) // delete marker 1, then renumber
   view.renumberMarkers()
-  check(view.annotations.last?.text == "1", "renumber markers")
+  check(view.annotations.last(where: { $0.tool == .marker })?.text == "1", "renumber markers")
   check(view.nextMarkerNumber == 2, "next marker number")
   view.undo()
   check(view.annotations.count == items.count, "undo restores")

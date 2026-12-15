@@ -83,6 +83,7 @@ extension OverlayView {
         let size = sizeValue(kind, Prefs.size(for: kind))
         var item = Annotation(tool: kind, a: g, b: g, color: color, width: size)
         if kind == .pen || (kind == .mosaic && mosaicBrush) { item.points = [g]; item.brush = kind == .mosaic }
+        if kind == .mosaic && mosaicMode == .solid { item.solid = true }
         current = item
         drag = .draw
       }

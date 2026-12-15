@@ -18,10 +18,10 @@
  *   POST /api/local-screenshot/permission       open the Screen Recording settings pane
  */
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { CACHE_DIR, createEditorBuilder, EditorDaemon, EditorUnavailable, run } from './daemon.js'
+import { CACHE_DIR, createEditorBuilder, ensureCacheDir, EditorDaemon, EditorUnavailable, run } from './daemon.js'
 
 export const inject = ['connection']
 
@@ -157,8 +157,9 @@ export function apply(ctx, config) {
         return
       }
       signal.throwIfAborted()
-      // The editor brought the hidden window back; bring this app to the front too.
-      if (result.restored === true && bundle !== undefined) await run(OPEN, [bundle])
+      // The editor brought the hidden window back; bring this app to the front too. When the
+      // editor crashed (or the watchdog stopped it) nothing showed the window again: do it here.
+      if (bundle !== undefined && (result.restored === true || (result.crashed === true && wantHide))) await run(OPEN, [bundle])
       switch (result.action) {
         case 'send': finishJob(target, { state: 'image', bytes: await readFile(output) }); break
         case 'copy': finishJob(target, { state: 'copied' }); break
@@ -166,7 +167,7 @@ export function apply(ctx, config) {
         case 'permission': finishJob(target, { state: 'permission' }); break
         case 'busy': finishJob(target, { state: 'busy' }); break
         case 'cancel': finishJob(target, { state: 'cancelled' }); break
-        default: finishJob(target, { state: 'failed', message: result.message ?? 'The screenshot editor failed.' })
+        default: finishJob(target, { state: 'failed', message: String(result.message ?? 'The screenshot editor failed.') })
       }
     } catch (error) {
       if (signal.aborted) finishJob(target, { state: lifetime.signal.aborted ? 'unloading' : 'cancelled' })
@@ -190,7 +191,8 @@ export function apply(ctx, config) {
       if (!Number.isInteger(n) || n <= claimedPress || n > hotkeySeq) return json(409, { code: 'claimed' })
       claimedPress = n
     }
-    if (job !== undefined && job.outcome === undefined) return json(409, { code: 'busy', id: job.id })
+    // The running job's id stays with the page that started it: the id alone fetches the image.
+    if (job !== undefined && job.outcome === undefined) return json(409, { code: 'busy' })
     // The page sends its dropdown choice as window=hide|keep; hideWindow is the default for pages that send none.
     const requested = params.get('window')
     const keepWindow = requested === 'keep'
@@ -285,11 +287,15 @@ export function apply(ctx, config) {
     }
   }
   // A small record of this activation, for diagnosing a page that reports a missing route.
-  void mkdir(CACHE_DIR, { recursive: true })
-    .then(() => writeFile(join(CACHE_DIR, 'host-state.json'), JSON.stringify({
+  // Written to a new file and renamed into place, so a link left at the name is replaced, not followed.
+  void (async () => {
+    await ensureCacheDir()
+    const staging = join(CACHE_DIR, `host-state.${process.pid}.${randomUUID()}.tmp`)
+    await writeFile(staging, JSON.stringify({
       version: HOST_VERSION, pid: process.pid, startedAt: new Date().toISOString(), routes: registered,
-    }, null, 2)))
-    .catch(() => {})
+    }, null, 2), { flag: 'wx', mode: 0o600 })
+    await rename(staging, join(CACHE_DIR, 'host-state.json'))
+  })().catch(() => {})
 
   ctx.effect(() => async () => {
     // Unloading stops a running capture, lets the editor restore any hidden window, and ends it.

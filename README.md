@@ -8,7 +8,7 @@
 
 - 输入框工具栏多一个剪刀按钮，点一下就开始截图；也可以在任何应用里按全局快捷键。
 - 拖动框选区域，或单击直接选中某个窗口。选区边缘清晰，有 8 个手柄，支持放大镜、像素坐标和取色。
-- 标注工具：矩形、椭圆、箭头、画笔、马赛克（涂抹或框选）、文字、序号 ①②③。
+- 标注工具：矩形、椭圆、箭头、画笔、打码（涂抹马赛克、框选马赛克、不透明遮挡）、文字、序号 ①②③。
 - 画好的标注可以再选中，然后移动、改颜色和大小，或删除；支持撤销和重做。
 - 发送到输入框、复制到剪贴板、保存到“下载”文件夹。
 
@@ -16,11 +16,11 @@
 
 ![截图编辑器](docs/images/editor.png)
 
-*选区、工具栏和标注工具。*
+*选区、工具栏和标注工具。鼠标停在按钮上会显示名称和快捷键。*
 
 ![标注导出效果](docs/images/result.png)
 
-*导出后的图片：文字被打码，带各种标注。*
+*导出后的图片：一行文字上从左到右是框选马赛克、涂抹马赛克和不透明遮挡，三种打码效果的区别一目了然。*
 
 ## 环境要求
 
@@ -61,13 +61,14 @@
 | 椭圆 | O | 按住 Shift 画圆 |
 | 箭头 | A | 按住 Shift 锁定 45° |
 | 画笔 | P | 自由画线 |
-| 马赛克 | M | 涂抹或框选，三种大小 |
+| 打码 | M | 涂抹马赛克、框选马赛克，或不透明遮挡。遮密码、密钥请用不透明遮挡：马赛克有被还原的可能 |
 | 文字 | T | 回车确认；双击已有文字可重新编辑 |
 | 序号 | N | 点一下放一个序号，删除后自动重排 |
 
 - 数字键 1–6 切换颜色。再按一次当前工具的快捷键，回到选择模式。
 - 选择模式下点已画好的标注，可以拖动、改颜色和大小，按 Delete 删除。
-- ⌘Z 撤销，⇧⌘Z 重做。颜色、大小和马赛克方式会被记住。
+- ⌘Z 撤销，⇧⌘Z 重做。颜色、大小和打码方式会被记住。
+- 鼠标停在工具栏按钮上会显示名称和快捷键。
 
 ### 完成
 
@@ -96,6 +97,14 @@
 
 截图只在本机处理。只有你点“发送”，图片才会进入输入框；发送消息时，和普通图片附件一样提交给模型。插件只和本机的 DeepSeek Harness 后台通信，不连接任何外部服务器，也不收集任何数据。
 
+## 安全
+
+- **打码不等于安全脱敏。** 马赛克是把屏幕缩小再放大，网格位置可以推算，短文本（密码、token）理论上存在被还原的可能。遮密码、密钥、身份证号这类内容，请用「打码」里的**不透明遮挡**：它画出的是实心色块，不可还原。
+- 编译好的编辑器缓存在 `~/Library/Caches/dsh-screenshot/`，目录权限是 `0700`，只有你的账户能读写；缓存的程序只有属于你、且别人改不了时才会复用，否则重新编译。
+- 编辑器进程不继承 DeepSeek Harness 的环境变量，拿不到 API Key 之类的令牌。
+- 编辑器卡死时会自动重启，不会留下盖住整个屏幕的遮罩；编辑器崩溃后，被隐藏的窗口会重新显示出来。
+- 保存到「下载」时只创建新文件，不会覆盖已有文件，也不会顺着符号链接写到别处。
+
 ## 项目结构
 
 | 路径 | 作用 |
@@ -116,6 +125,9 @@ xcrun swiftc -O -swift-version 5 -o /tmp/dsh-screenshot-editor native/*.swift
 # 离线自测：不弹界面，生成 overlay.png 和 export.png 并检查标注逻辑
 mkdir -p /tmp/selftest && /tmp/dsh-screenshot-editor --selftest /tmp/selftest
 
+# 生成 README 配图（英文界面）：overlay.png 作 editor.png，export.png 作 result.png
+mkdir -p /tmp/selftest-en && /tmp/dsh-screenshot-editor --selftest /tmp/selftest-en --lang en
+
 # 测试抓屏：需要录屏权限，只打印屏幕尺寸和耗时，不保存图片
 /tmp/dsh-screenshot-editor --probe
 ```
@@ -134,7 +146,7 @@ mkdir -p /tmp/selftest && /tmp/dsh-screenshot-editor --selftest /tmp/selftest
 
 A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that takes a screenshot from the composer, lets you annotate it, and adds it to the draft.
 
-**Features:** a scissors button in the composer toolbar, plus an optional global hotkey. Select a region, or click a window to capture it. The editor has rectangle, ellipse, arrow, pen, mosaic (brush or rectangle), text and numbered markers. Placed annotations can be selected again and edited. Undo and redo are supported. Finish with send, copy or save.
+**Features:** a scissors button in the composer toolbar, plus an optional global hotkey. Select a region, or click a window to capture it. The editor has rectangle, ellipse, arrow, pen, redaction (pixelate with a brush or a box, or a solid cover), text and numbered markers. Use the solid cover for passwords and keys: pixelation can sometimes be reversed. Placed annotations can be selected again and edited. Undo and redo are supported. Finish with send, copy or save.
 
 **Requirements:** macOS, the DeepSeek Harness desktop app (tested with 0.2.2-rc.5), the Xcode Command Line Tools (`xcode-select --install`), and Screen Recording permission for DeepSeek Harness.
 
@@ -143,5 +155,7 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 **Limits:** macOS only. One display per selection. The plugin reaches the composer through its paste path and the `data-composer-card` attribute, which DeepSeek Harness does not document as stable API, so a DeepSeek Harness update may break it.
 
 **Privacy:** screenshots stay on your computer until you send the message. The plugin only talks to the local DeepSeek Harness Host and contacts no external server.
+
+**Security:** redaction is not the same as removing content. Pixelation is a downscale-and-upscale, and its grid can be recovered, so short text such as a password or a token may be reversible; use the **solid cover** in the redaction tool for anything secret, because it paints an opaque block. The compiled editor lives in `~/Library/Caches/dsh-screenshot/` with mode `0700` and is only reused when the file belongs to your account and nobody else can write it; the editor process does not inherit DeepSeek Harness's environment variables; a hung editor is restarted instead of leaving a screen-covering overlay behind, and a crash shows the hidden window again; saving to Downloads never overwrites or writes through a link.
 
 License: [MIT](LICENSE)

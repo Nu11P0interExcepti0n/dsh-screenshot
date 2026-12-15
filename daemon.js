@@ -5,7 +5,7 @@
  */
 import { execFile, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -16,6 +16,45 @@ export const CACHE_DIR = join(homedir(), 'Library', 'Caches', 'dsh-screenshot')
 const XCRUN = '/usr/bin/xcrun'
 const XCODE_SELECT = '/usr/bin/xcode-select'
 const BINARY_PREFIX = 'dsh-screenshot-editor-'
+/** While a capture runs, the editor must answer a ping this often; a hung editor is restarted. */
+const WATCHDOG_INTERVAL_MS = 30_000
+const WATCHDOG_TIMEOUT_MS = 10_000
+/** The editor gets only what AppKit needs, not the Host's tokens and keys. */
+const EDITOR_ENV_KEYS = ['HOME', 'USER', 'LOGNAME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', '__CF_USER_TEXT_ENCODING']
+
+function editorEnv() {
+  const env = {}
+  for (const key of EDITOR_ENV_KEYS) if (typeof process.env[key] === 'string') env[key] = process.env[key]
+  env.HOME ??= homedir()
+  env.PATH ??= '/usr/bin:/bin:/usr/sbin:/sbin'
+  return env
+}
+
+/**
+ * The private cache folder: created owner-only, and tightened if an older version made it 0755.
+ * The editor inherits DeepSeek Harness's Screen Recording permission, so only this user may change it.
+ */
+export async function ensureCacheDir() {
+  await mkdir(CACHE_DIR, { recursive: true, mode: 0o700 })
+  const info = await lstat(CACHE_DIR)
+  if (!info.isDirectory() || info.uid !== process.getuid?.()) throw new Error(`${CACHE_DIR} is not a folder owned by this user.`)
+  if ((info.mode & 0o077) !== 0) await chmod(CACHE_DIR, 0o700)
+}
+
+/**
+ * Whether a cached editor can be run as is: a regular file (not a link), owned by this user and
+ * writable by nobody else. A binary that fails the check is removed and built again.
+ */
+async function trustedBinary(path) {
+  let info
+  try { info = await lstat(path) } catch { return false }
+  if (info.isFile() && info.uid === process.getuid?.() && (info.mode & 0o022) === 0) {
+    if ((info.mode & 0o777) !== 0o700) await chmod(path, 0o700)
+    return true
+  }
+  await rm(path, { force: true })
+  return false
+}
 
 /**
  * Run one executable without a shell.
@@ -64,10 +103,8 @@ export function createEditorBuilder(logger) {
     const key = hash.digest('hex').slice(0, 16)
     if (failed?.key === key) return failed.result
     const binary = join(CACHE_DIR, BINARY_PREFIX + key)
-    try {
-      if ((await stat(binary)).isFile()) return { binary }
-    } catch {}
-    await mkdir(CACHE_DIR, { recursive: true })
+    await ensureCacheDir()
+    if (await trustedBinary(binary)) return { binary }
     const staging = `${binary}.${process.pid}.${randomUUID()}.tmp`
     const sources = names.map(name => join(NATIVE_DIR, name))
     const compiled = await run(XCRUN, ['swiftc', '-O', '-swift-version', '5', '-o', staging, ...sources], { timeout: 300_000 })
@@ -79,7 +116,7 @@ export function createEditorBuilder(logger) {
       if (compiled.error.killed !== true) failed = { key, result }
       return result
     }
-    await chmod(staging, 0o755)
+    await chmod(staging, 0o700)
     await rename(staging, binary)
     // Binaries of older sources are no longer used; a process still running one keeps its file open.
     for (const entry of await readdir(CACHE_DIR)) {
@@ -113,6 +150,8 @@ export class EditorDaemon {
     this.child = undefined
     this.ready = undefined
     this.waiting = new Map()
+    /** Resolvers of pings waiting for the editor's pong. */
+    this.pings = new Set()
     this.closed = false
     this.lastError = ''
   }
@@ -131,7 +170,7 @@ export class EditorDaemon {
     const built = await this.builder.get()
     if (built.binary === undefined) throw new EditorUnavailable(built.reason)
     if (this.closed) throw new Error('The screenshot plugin is unloading.')
-    const child = spawn(built.binary, ['--daemon'], { stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawn(built.binary, ['--daemon'], { stdio: ['pipe', 'pipe', 'pipe'], env: editorEnv() })
     this.child = child
     let settle
     const started = new Promise((resolve, reject) => { settle = { resolve, reject } })
@@ -154,8 +193,11 @@ export class EditorDaemon {
         this.ready = undefined
       }
       const reason = this.lastError || `The screenshot editor stopped (${String(code ?? signal)}).`
-      for (const resolve of this.waiting.values()) resolve({ action: 'failed', message: reason })
+      // `crashed` tells the Host that a window the editor hid was never shown again.
+      for (const resolve of this.waiting.values()) resolve({ action: 'failed', message: reason, crashed: true })
       this.waiting.clear()
+      for (const resolve of [...this.pings]) resolve(false)
+      this.pings.clear()
       if (!this.closed) this.onExit?.()
     })
     try {
@@ -176,19 +218,53 @@ export class EditorDaemon {
       resolve(message)
       return
     }
+    if (message.event === 'pong') {
+      for (const resolve of [...this.pings]) resolve(true)
+      this.pings.clear()
+      return
+    }
     this.onEvent?.(message)
+  }
+
+  /** Whether the editor's main thread answers within `timeout` ms. */
+  ping(timeout) {
+    if (this.child === undefined) return Promise.resolve(false)
+    return new Promise((resolve) => {
+      const done = (value) => { clearTimeout(timer); this.pings.delete(done); resolve(value) }
+      const timer = setTimeout(() => { done(false) }, timeout)
+      this.pings.add(done)
+      this.send({ cmd: 'ping' })
+    })
   }
 
   /**
    * Show the editor and wait for the user's action.
+   * The overlay covers every display at screen-saver level, so a hung editor would lock the
+   * screen: while the capture runs, an editor that stops answering pings is killed, which
+   * ends the capture as failed (and the Host shows its window again).
    * @returns the editor's result line: action send|copy|save|cancel|permission|busy|failed.
    */
   async capture(request, signal) {
     await this.ensure()
     signal?.throwIfAborted()
+    const child = this.child
     return await new Promise((resolve) => {
       const onAbort = () => { this.send({ cmd: 'cancel', id: request.id }) }
+      let checking = false
+      const watchdog = setInterval(() => {
+        if (checking) return
+        checking = true
+        void this.ping(WATCHDOG_TIMEOUT_MS).then((alive) => {
+          checking = false
+          if (alive || this.child !== child || !this.waiting.has(request.id)) return
+          this.logger?.warn?.('screenshot: the editor stopped responding; restarting it')
+          this.lastError = 'The screenshot editor stopped responding and was restarted.'
+          child?.kill('SIGKILL')
+        })
+      }, WATCHDOG_INTERVAL_MS)
+      watchdog.unref?.()
       const finish = (value) => {
+        clearInterval(watchdog)
         signal?.removeEventListener('abort', onAbort)
         resolve(value)
       }

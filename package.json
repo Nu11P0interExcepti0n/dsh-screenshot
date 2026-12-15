@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-screenshot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Take a screenshot from the composer, annotate or blur it, and attach it to the draft (macOS)",
   "license": "MIT",

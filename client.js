@@ -21,9 +21,9 @@ window.__ModuleLoader__.load({
       windowGroup: '截图时',
       tooltipHotkey: '快捷键 {key}',
       copied: '截图已复制到剪贴板。',
-      saved: '截图已保存到 {path}',
+      saved: '截图已保存到“下载”文件夹。',
       lost: '截图结果已失效，请重新截图。',
-      tooltipHiding: '截图时隐藏本窗口',
+      tooltipHiding: '截图时隐藏本窗口（按住 Shift 点击则保留）',
       tooltipKeeping: '截图时保留本窗口',
       options: '截图选项',
       hideWindow: '截图时隐藏当前窗口',
@@ -52,9 +52,9 @@ window.__ModuleLoader__.load({
       windowGroup: 'While capturing',
       tooltipHotkey: 'Hotkey {key}',
       copied: 'Screenshot copied to the clipboard.',
-      saved: 'Screenshot saved to {path}',
+      saved: 'Screenshot saved to Downloads.',
       lost: 'The screenshot result expired. Take it again.',
-      tooltipHiding: 'This window hides while you select',
+      tooltipHiding: 'This window hides while you select (Shift-click keeps it)',
       tooltipKeeping: 'This window stays visible while you select',
       options: 'Screenshot options',
       hideWindow: 'Hide this window while capturing',
@@ -72,45 +72,62 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
-.dsh-shot-btn{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);cursor:pointer}
+.dsh-shot-btn{display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:28px;height:28px;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;transition:color 120ms ease}
 .dsh-shot-btn:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}
-.dsh-shot-btn[aria-busy=true]{background:var(--dsw-alias-interactive-bg-hover);cursor:progress}
-.dsh-shot-btn:disabled{opacity:.5;cursor:default}
+.dsh-shot-btn[aria-busy=true]{color:var(--dsw-alias-label-primary);cursor:progress}
+.dsh-shot-btn:disabled{color:var(--dsw-alias-label-dimmed,var(--dsw-alias-label-tertiary));cursor:default}
 .dsh-shot-btn:focus-visible,.dsh-shot-action:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
-@media (hover:hover){.dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}}
+@media (hover:hover){.dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}
+/* One chip like the access-mode and preset chips beside it: 28px, 12px leading inset, the
+   secondary ink, and a chevron in the caption ink. Hovering either half lights the whole chip;
+   the half under the pointer takes the pressed fill. */
 .dsh-shot-split{display:inline-flex;align-items:center;flex:none;border-radius:var(--dsw-radius-sm)}
-.dsh-shot-split[data-split] .dsh-shot-btn:first-child{width:24px;justify-items:start;padding:0 2px 0 8px;border-start-end-radius:0;border-end-end-radius:0}
-.dsh-shot-split[data-split] .dsh-shot-btn:first-child svg{width:14px;height:14px}
-.dsh-shot-btn.dsh-shot-caret{width:20px;justify-items:start;padding:0 4px 0 2px;border-start-start-radius:0;border-end-start-radius:0;color:var(--dsw-alias-label-caption)}
+.dsh-shot-split[data-split] .dsh-shot-btn:first-child{width:32px;justify-items:end;padding:0 2px 0 12px;border-start-end-radius:0;border-end-end-radius:0}
+.dsh-shot-btn.dsh-shot-caret{width:22px;justify-items:start;padding:0 4px 0 4px;border-start-start-radius:0;border-end-start-radius:0;color:var(--dsw-alias-label-caption)}
 .dsh-shot-caret svg{transition:transform 120ms ease}
 .dsh-shot-btn.dsh-shot-caret[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover)}
+.dsh-shot-split:has(.dsh-shot-caret[aria-expanded=true]) .dsh-shot-btn{background:var(--dsw-alias-interactive-bg-hover)}
 .dsh-shot-btn.dsh-shot-caret[aria-expanded=true] svg{transform:rotate(180deg)}
-@media (hover:hover){.dsh-shot-split[data-split]:hover:not(:has(:disabled)) .dsh-shot-btn{background:var(--dsw-alias-interactive-bg-hover)}.dsh-shot-split[data-split] .dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}}
+.dsh-shot-split[data-busy] .dsh-shot-btn{background:var(--dsw-alias-interactive-bg-hover)}
+@media (hover:hover){.dsh-shot-split[data-split]:hover:not(:has(:disabled)) .dsh-shot-btn{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.dsh-shot-split[data-split]:hover:not(:has(:disabled)) .dsh-shot-caret{color:var(--dsw-alias-label-secondary)}.dsh-shot-split[data-split] .dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}}
 .dsh-shot-menu{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;min-width:min(200px,calc(100vw - 24px));max-width:min(320px,calc(100vw - 24px));padding:4px;border-radius:var(--dsw-radius-lg);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-overlay));backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);transform:translateY(-100%);animation:dsh-shot-in .12s ease-out}
 .dsh-shot-item{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:6px 8px;border:none;border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer}
 @media (hover:hover){.dsh-shot-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}
 .dsh-shot-item:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:none}
-.dsh-shot-item-label{flex:1;min-width:0;white-space:nowrap}
-.dsh-shot-check{display:inline-flex;flex:none;width:14px;height:14px;color:var(--dsw-alias-label-primary)}
-.dsh-shot-group{padding:6px 8px 2px;font-size:11px;line-height:15px;color:var(--dsw-alias-label-tertiary)}
+.dsh-shot-item-icon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:14px;height:14px;color:var(--dsw-alias-menu-icon,var(--dsw-alias-label-secondary))}
+.dsh-shot-item-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-shot-check{display:inline-flex;flex:none;width:14px;height:14px;margin-inline-start:6px;color:var(--dsw-alias-label-primary)}
+.dsh-shot-group{padding:4px 7px 2px;font-size:11px;line-height:16px;font-weight:500;color:var(--dsw-alias-label-tertiary)}
 .dsh-shot-sep{height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2)}
-.dsh-shot-keys{flex:none;margin-inline-start:12px;font-size:12px;color:var(--dsw-alias-label-caption)}
-.dsh-shot-warn{padding:2px 8px 6px;font-size:11px;line-height:15px;color:var(--dsw-alias-state-error-primary);max-width:280px}
+.dsh-shot-keys{display:inline-flex;flex:none;align-items:center;gap:3px;margin-inline-start:12px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-caption);white-space:nowrap}
+.dsh-shot-warn{display:flex;align-items:flex-start;gap:6px;margin:4px 4px 2px;padding:6px 8px;border-radius:var(--dsw-radius-md);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary);max-width:280px}
+.dsh-shot-warn svg{flex:none;margin-top:2px}
 .dsh-shot-spin{animation:dsh-shot-spin .9s linear infinite;transform-origin:50% 50%}
 @keyframes dsh-shot-spin{to{transform:rotate(360deg)}}
-.dsh-shot-tip{position:fixed;z-index:1100;box-sizing:border-box;width:max-content;max-width:min(50vw,calc(100vw - 24px));padding:3px 7px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-tooltip-bg);color:var(--dsw-alias-tooltip-label);font-size:13px;line-height:20px;pointer-events:none;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
-.dsh-shot-tip small{display:block;font-size:11px;line-height:16px;opacity:.75}
-.dsh-shot-notice{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;width:max-content;max-width:min(340px,calc(100vw - 24px));padding:12px 14px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:13px;line-height:20px;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
-.dsh-shot-notice p{margin:0;overflow-wrap:anywhere}
-.dsh-shot-notice[data-level=error] p{color:var(--dsw-alias-state-error-primary)}
+.dsh-shot-tip{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:max-content;max-width:min(320px,calc(100vw - 24px));padding:3px 7px 4px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-tooltip-bg);color:var(--dsw-alias-tooltip-label);font-size:13px;line-height:20px;pointer-events:none;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
+.dsh-shot-tip-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dsh-shot-tip small{display:block;font-size:11px;line-height:16px;opacity:.72}
+.dsh-shot-tip .dsh-shot-keys{margin:0;color:inherit;gap:2px}
+.dsh-shot-kbd{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 3px;border-radius:4px;background:var(--dsw-alias-tooltip-key-bg);font:inherit;font-size:11px;line-height:14px}
+.dsh-shot-item-label .dsh-shot-keys{margin:0;gap:3px;color:var(--dsw-alias-label-primary)}
+.dsh-shot-menu .dsh-shot-kbd{min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:var(--dsw-alias-interactive-bg-hover);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);font-size:12px;line-height:18px}
+.dsh-shot-notice{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;width:max-content;max-width:min(360px,calc(100vw - 24px));padding:12px 14px;border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:13px;line-height:20px;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
+.dsh-shot-notice-body{display:flex;align-items:flex-start;gap:8px}
+.dsh-shot-notice-icon{display:inline-flex;flex:none;margin-top:2px;color:var(--dsw-alias-label-secondary)}
+.dsh-shot-notice[data-level=success] .dsh-shot-notice-icon{color:var(--dsw-alias-state-success-primary)}
+.dsh-shot-notice[data-level=warn] .dsh-shot-notice-icon{color:var(--dsw-alias-state-warn-primary)}
+.dsh-shot-notice[data-level=error] .dsh-shot-notice-icon{color:var(--dsw-alias-state-error-primary)}
+.dsh-shot-notice p{margin:0;min-width:0;overflow-wrap:anywhere}
+.dsh-shot-notice code{font-family:var(--ds-font-family-code,ui-monospace,monospace);font-size:12px;color:var(--dsw-alias-label-secondary)}
 .dsh-shot-actions{display:flex;justify-content:flex-end;gap:8px}
-.dsh-shot-action{box-sizing:border-box;height:28px;padding:0 10px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2)}
+.dsh-shot-action{box-sizing:border-box;height:28px;padding:0 10px;border:.5px solid transparent;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;box-shadow:inset 0 0 0 var(--dsh-hairline-width,.5px) var(--dsw-alias-border-l3,var(--dsw-alias-border-l2))}
 .dsh-shot-action[data-primary]{background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground);box-shadow:none}
+.dsh-shot-action[data-ghost]{box-shadow:none}
 @media (hover:hover){.dsh-shot-action:not([data-primary]):hover{background:var(--dsw-alias-interactive-bg-hover)}.dsh-shot-action[data-primary]:hover{background:var(--dsw-alias-button-primary-hover)}}
 .dsh-shot-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 :where(html[data-platform=darwin]) .dsh-shot-tip,:where(html[data-platform=darwin]) .dsh-shot-notice,:where(html[data-platform=darwin]) .dsh-shot-menu{-webkit-app-region:no-drag}
 @keyframes dsh-shot-in{from{opacity:0}}
-@media (prefers-reduced-motion:reduce){.dsh-shot-spin,.dsh-shot-tip,.dsh-shot-notice,.dsh-shot-menu{animation:none}}
+@media (prefers-reduced-motion:reduce){.dsh-shot-spin,.dsh-shot-tip,.dsh-shot-notice,.dsh-shot-menu{animation:none}.dsh-shot-btn,.dsh-shot-caret svg{transition:none}}
 `
 
     /** The Host captures its own screen, so only a page running on that machine offers the button. */
@@ -179,8 +196,10 @@ window.__ModuleLoader__.load({
       { id: 'f1', key: 'F1', modifiers: [] },
     ]
     const MOD_SYMBOLS = { control: '⌃', option: '⌥', shift: '⇧', command: '⌘' }
-    const hotkeyLabel = choice => choice.key === '' ? '' : ['control', 'option', 'shift', 'command']
-      .filter(m => choice.modifiers.includes(m)).map(m => MOD_SYMBOLS[m]).join('') + choice.key
+    /** The keys of a hotkey in macOS order: ⌃⌥⇧⌘, then the key. */
+    const hotkeyParts = choice => choice.key === '' ? [] : [...['control', 'option', 'shift', 'command']
+      .filter(m => choice.modifiers.includes(m)).map(m => MOD_SYMBOLS[m]), choice.key]
+    const hotkeyLabel = choice => hotkeyParts(choice).join('')
 
     const hotkeys = {
       choice: (() => {
@@ -333,6 +352,28 @@ window.__ModuleLoader__.load({
     function CheckIcon() {
       return h('svg', { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', 'aria-hidden': true },
         h('path', { d: 'M3 7.25 5.75 10 11 4.5', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+    }
+
+    /** 14px line icons for the menu rows and notices, in the host's outline style. */
+    const GLYPHS = {
+      hide: ['M2.2 8s2.1-4 5.8-4c1.1 0 2 .3 2.9.8M13.8 8s-2.1 4-5.8 4c-1.1 0-2-.3-2.9-.8', 'M2.5 2.5l11 11', 'M6.6 6.6a2 2 0 0 0 2.8 2.8'],
+      show: ['M2.2 8s2.1-4 5.8-4 5.8 4 5.8 4-2.1 4-5.8 4-5.8-4-5.8-4Z', 'M8 9.9a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8Z'],
+      info: ['M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z', 'M8 7.4v3.3M8 5.3h.01'],
+      success: ['M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z', 'M5.6 8.1l1.7 1.7 3.1-3.4'],
+      warn: ['M7.1 2.9 1.9 12a1 1 0 0 0 .9 1.5h10.4a1 1 0 0 0 .9-1.5L8.9 2.9a1 1 0 0 0-1.8 0Z', 'M8 6.3v3M8 11.3h.01'],
+      error: ['M8 13.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z', 'M8 5.2v3.4M8 10.8h.01'],
+    }
+    function Glyph({ name, size = 14 }) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.3,
+        strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+      }, (GLYPHS[name] ?? []).map((d, i) => h('path', { key: i, d })))
+    }
+
+    /** A hotkey as keycaps, like the host's tooltip shortcuts. */
+    function Keys({ choice }) {
+      return h('span', { className: 'dsh-shot-keys', 'aria-hidden': true },
+        hotkeyParts(choice).map((part, i) => h('kbd', { key: i, className: 'dsh-shot-kbd' }, part)))
     }
 
     /** A fixed element above `anchor`, portaled to the body and kept inside the viewport. */
@@ -528,9 +569,9 @@ window.__ModuleLoader__.load({
       const report = useCallback((body, status) => {
         const state = body.state ?? body.code
         if (state === 'cancelled') return
-        if (state === 'permission') show({ level: 'info', text: t('permission'), action: 'settings' })
-        else if (state === 'copied') show({ level: 'info', text: t('copied') })
-        else if (state === 'saved') show({ level: 'info', text: t('saved', { path: body.path ?? '' }) })
+        if (state === 'permission') show({ level: 'warn', text: t('permission'), action: 'settings' })
+        else if (state === 'copied') show({ level: 'success', text: t('copied') })
+        else if (state === 'saved') show({ level: 'success', text: t('saved'), detail: typeof body.path === 'string' ? body.path : undefined })
         else if (state === 'busy') show({ level: 'info', text: t('busy') })
         else if (state === 'timeout') show({ level: 'info', text: t('timeout') })
         else if (state === 'unloading') show({ level: 'info', text: t('unloading') })
@@ -612,7 +653,7 @@ window.__ModuleLoader__.load({
             : t('hotkeyFailed', { message: hotkeyStatus.message })
       }
 
-      const menuItem = (key, checked, text, onSelect, trailing) => h('button', {
+      const menuItem = (key, checked, text, onSelect, { icon, trailing } = {}) => h('button', {
         key,
         type: 'button',
         role: 'menuitemradio',
@@ -621,8 +662,9 @@ window.__ModuleLoader__.load({
         tabIndex: -1,
         onClick: onSelect,
       },
+      icon ? h('span', { className: 'dsh-shot-item-icon' }, h(Glyph, { name: icon })) : null,
       h('span', { className: 'dsh-shot-item-label' }, text),
-      trailing ? h('span', { className: 'dsh-shot-keys' }, trailing) : null,
+      trailing ?? null,
       h('span', { className: 'dsh-shot-check' }, checked ? h(CheckIcon) : null))
 
       let action = null
@@ -636,7 +678,7 @@ window.__ModuleLoader__.load({
       const keepFocus = (event) => { if (event.button === 0) event.preventDefault() }
 
       return h(React.Fragment, null,
-        h('span', { ref: splitRef, className: 'dsh-shot-split', 'data-split': hasMenu ? '' : undefined },
+        h('span', { ref: splitRef, className: 'dsh-shot-split', 'data-split': hasMenu ? '' : undefined, 'data-busy': capturing ? '' : undefined },
           h('button', {
             ref: buttonRef,
             type: 'button',
@@ -668,32 +710,34 @@ window.__ModuleLoader__.load({
             },
           }, h(CaretIcon))),
         tipOpen && h(Floating, { anchor: splitRef, align: 'center', className: 'dsh-shot-tip', role: 'tooltip', 'aria-hidden': true },
-          t('tooltip'),
+          h('span', { className: 'dsh-shot-tip-head' }, t('tooltip'), activeHotkey !== '' ? h(Keys, { choice: hotkeyChoice }) : null),
           h('small', null, keysHint),
-          windowHint !== null ? h('small', null, windowHint) : null,
-          hotkeyHint !== null ? h('small', null, hotkeyHint) : null),
+          windowHint !== null ? h('small', null, windowHint) : null),
         menuOpen && h(Floating, {
           anchor: splitRef, align: 'start', nodeRef: menuRef, className: 'dsh-shot-menu',
           id: menuId, role: 'menu', 'aria-label': t('options'),
         },
         canChoose && h('div', { className: 'dsh-shot-group', role: 'presentation' }, t('windowGroup')),
-        canChoose && menuItem('hide', hides, t('hideWindow'), () => { choose('hide') }),
-        canChoose && menuItem('keep', !hides, t('keepWindow'), () => { choose('keep') }),
+        canChoose && menuItem('hide', hides, t('hideWindow'), () => { choose('hide') }, { icon: 'hide' }),
+        canChoose && menuItem('keep', !hides, t('keepWindow'), () => { choose('keep') }, { icon: 'show' }),
         canChoose && canHotkey && h('div', { className: 'dsh-shot-sep', role: 'separator' }),
         canHotkey && h('div', { className: 'dsh-shot-group', role: 'presentation' }, t('hotkeyGroup')),
         ...(canHotkey ? HOTKEY_CHOICES.map(choice => menuItem(
           'hotkey-' + choice.id, hotkeyChoice.id === choice.id,
-          choice.key === '' ? t('hotkeyOff') : hotkeyLabel(choice),
+          choice.key === '' ? t('hotkeyOff') : h(Keys, { choice }),
           () => { chooseHotkey(choice) },
         )) : []),
-        hotkeyWarning !== null && h('div', { className: 'dsh-shot-warn', role: 'alert' }, hotkeyWarning)),
+        hotkeyWarning !== null && h('div', { className: 'dsh-shot-warn', role: 'alert' }, h(Glyph, { name: 'error', size: 14 }), h('span', null, hotkeyWarning))),
         notice !== null && h(Floating, {
           key: notice.seq, anchor: buttonRef, align: 'start', nodeRef: noticeRef, className: 'dsh-shot-notice',
           role: notice.action === undefined ? 'status' : 'alert', 'data-level': notice.level,
         },
-        h('p', null, notice.text),
+        h('div', { className: 'dsh-shot-notice-body' },
+          h('span', { className: 'dsh-shot-notice-icon' }, h(Glyph, { name: notice.level, size: 16 })),
+          h('p', null, notice.text, notice.detail ? h(React.Fragment, null, h('br'), h('code', null, notice.detail)) : null)),
         h('div', { className: 'dsh-shot-actions' },
-          h('button', { type: 'button', className: 'dsh-shot-action', onClick: closeNotice }, t('dismiss')),
+          // Beside a main action, Close only dismisses, so it drops its outline.
+          h('button', { type: 'button', className: 'dsh-shot-action', 'data-ghost': action !== null ? '' : undefined, onClick: closeNotice }, t('dismiss')),
           action)))
     }
 

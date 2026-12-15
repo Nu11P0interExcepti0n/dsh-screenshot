@@ -146,7 +146,8 @@ final class CaptureSession {
       catch { report(["action": "failed", "message": "Could not save: \(error.localizedDescription)"]) }
     default:
       do {
-        try data.write(to: URL(fileURLWithPath: request.output))
+        // The Host gives a fresh private folder; never replace (or follow a link to) an existing file.
+        try data.write(to: URL(fileURLWithPath: request.output), options: .withoutOverwriting)
         report(["action": "send", "width": image.width, "height": image.height])
       } catch {
         report(["action": "failed", "message": "Could not write: \(error.localizedDescription)"])
@@ -154,20 +155,27 @@ final class CaptureSession {
     }
   }
 
+  /// A new file in Downloads; an existing name (or a link left under that name) gets the next number.
   private func saveToDownloads(_ data: Data) throws -> String {
     let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
       ?? URL(fileURLWithPath: NSHomeDirectory())
     let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     formatter.dateFormat = "yyyyMMdd-HHmmss"
     let stamp = formatter.string(from: Date())
-    var url = folder.appendingPathComponent(tr("截图-\(stamp).png", "Screenshot-\(stamp).png"))
-    var n = 2
-    while FileManager.default.fileExists(atPath: url.path) {
-      url = folder.appendingPathComponent(tr("截图-\(stamp)-\(n).png", "Screenshot-\(stamp)-\(n).png"))
-      n += 1
+    for n in 1...999 {
+      let suffix = n == 1 ? "" : "-\(n)"
+      let url = folder.appendingPathComponent(tr("截图-\(stamp)\(suffix).png", "Screenshot-\(stamp)\(suffix).png"))
+      // O_CREAT | O_EXCL: fails on any existing entry, links included, instead of writing through it.
+      do {
+        try data.write(to: url, options: .withoutOverwriting)
+        return url.path
+      } catch let error as CocoaError where error.code == .fileWriteFileExists {
+        continue
+      }
     }
-    try data.write(to: url)
-    return url.path
+    throw CocoaError(.fileWriteFileExists)
   }
 
   /// Close the overlay, restore the hidden app, and hand the result to the caller once.

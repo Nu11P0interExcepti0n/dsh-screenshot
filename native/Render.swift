@@ -4,14 +4,27 @@ import CoreGraphics
 
 // MARK: - Mosaic
 
-/// Mosaic over a rectangle or along a brush path, using the display's pre-pixelated image.
+/// Mosaic over a rectangle or along a brush path, using the display's pre-pixelated image;
+/// or an opaque cover over a rectangle.
 func drawMosaic(_ item: Annotation, frozen: Frozen, in context: CGContext) {
+  if item.solid {
+    let r = normalized(item.a, item.b)
+    guard r.width >= 2, r.height >= 2 else { return }
+    context.saveGState()
+    context.setShouldAntialias(false)
+    context.setFillColor(coverColor.cgColor)
+    context.fill(r.integral)
+    context.restoreGState()
+    return
+  }
   guard let pixelated = frozen.pixelated else { return }
   if item.brush {
     guard let first = item.points.first else { return }
     // Paint the stroke opaque in a layer, then keep the pixelated image only where it painted.
     // A stroked-outline clip would cancel out where the path overlaps itself.
+    // Without antialiasing, the stroke's edge holds no partly blended original pixels.
     context.saveGState()
+    context.setShouldAntialias(false)
     context.beginTransparencyLayer(auxiliaryInfo: nil)
     context.setStrokeColor(CGColor(gray: 0, alpha: 1))
     context.setFillColor(CGColor(gray: 0, alpha: 1))
