@@ -5,6 +5,30 @@ import AppKit
 final class OverlayWindow: NSPanel {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { true }
+
+  /// The editor has no menu bar, so ⌘X ⌘C ⌘V ⌘A ⌘Z inside a text annotation would only beep:
+  /// while the field editor has focus they go to it here. Elsewhere the overlay's own shortcuts apply.
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if event.type == .keyDown, firstResponder is NSTextView {
+      let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+      let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+      var action: Selector?
+      if flags == .command {
+        switch key {
+        case "x": action = #selector(NSText.cut(_:))
+        case "c": action = #selector(NSText.copy(_:))
+        case "v": action = #selector(NSText.paste(_:))
+        case "a": action = #selector(NSText.selectAll(_:))
+        case "z": action = Selector(("undo:"))
+        default: break
+        }
+      } else if flags == [.command, .shift], key == "z" {
+        action = Selector(("redo:"))
+      }
+      if let action, NSApp.sendAction(action, to: nil, from: self) { return true }
+    }
+    return super.performKeyEquivalent(with: event)
+  }
 }
 
 /// What the Host asks for: where a sent PNG goes, and which app to hide while selecting.

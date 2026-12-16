@@ -58,6 +58,7 @@ extension OverlayView {
       needsDisplay = true
       return
     }
+    let typing = textField != nil
     if let field = textField, !field.frame.contains(p) { commitText() }
     let inside = local(selection).contains(p)
     if let index = endpoint(at: p) { drag = .endpoint(index, annotations); return }
@@ -107,7 +108,11 @@ extension OverlayView {
       return
     }
     // Starting over outside the selection would discard annotations; right-click resets instead.
-    guard annotations.isEmpty else { return }
+    guard annotations.isEmpty else {
+      // A click that only finished typing needs no hint.
+      if !typing { flash(tr("要重新框选，请右键两次（会清除标注）", "To reselect, right-click twice (this discards annotations)")) }
+      return
+    }
     reset()
     onStartSelection()
     drag = .select(g)
@@ -191,7 +196,15 @@ extension OverlayView {
   }
 
   override func rightMouseDown(with event: NSEvent) {
-    if phase == .editing { reset() } else { finish("cancel") }
+    guard phase == .editing else { finish("cancel"); return }
+    // Reselecting drops every annotation and its undo history, so with annotations it takes a second right-click.
+    if annotations.isEmpty || Date().timeIntervalSince(discardAskedAt) < 2 {
+      discardAskedAt = .distantPast
+      reset()
+      return
+    }
+    discardAskedAt = Date()
+    flash(tr("再次右键将清除标注并重新框选", "Right-click again to discard annotations and reselect"))
   }
 
   func constrained(from a: CGPoint, to b: CGPoint, tool: Tool) -> CGPoint {
@@ -292,7 +305,11 @@ extension OverlayView {
 
   func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
     if selector == #selector(NSResponder.insertNewline(_:)) { commitText(); return true }
-    if selector == #selector(NSResponder.cancelOperation(_:)) { cancelText(); return true }
+    // Esc keeps new text (it usually means "done typing"); for a placed text it drops the edit.
+    if selector == #selector(NSResponder.cancelOperation(_:)) {
+      if editingTextIndex == nil { commitText() } else { cancelText() }
+      return true
+    }
     return false
   }
 

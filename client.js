@@ -11,29 +11,36 @@ window.__ModuleLoader__.load({
     const zh = {
       label: '截图',
       tooltip: '截图并添加到输入框',
-      tooltipKeys: '拖动框选或单击选中窗口，可标注、打码、加序号；回车发送，Esc 退出',
-      tooltipFallback: '框选时按空格截取窗口，按 Esc 取消（标注工具需要 Xcode 命令行工具）',
+      tooltipKeys: '拖动框选或单击选中窗口，可标注、打码、加序号。回车添加，Esc 退出。',
+      tooltipFallback: '框选时按空格可截取窗口，Esc 取消。要用标注、打码和快捷键，请在终端运行 xcode-select --install，装好后刷新页面（⌘R）。',
+      tooltipBuilding: '首次使用需要先准备截图编辑器，约半分钟',
+      building: '正在准备截图编辑器（仅首次），准备好后会自动打开。',
       hotkeyGroup: '全局快捷键（在任何应用里截图到这里）',
       hotkeyOff: '不使用快捷键',
       hotkeyTaken: '这个快捷键已被其他应用占用，请换一个。',
       hotkeyFailed: '快捷键设置失败：{message}',
       hotkeyStale: '插件后台还是旧版本，没有快捷键功能。请完全退出并重新打开 DeepSeek Harness。',
+      hotkeyName: '快捷键 {keys}',
       windowGroup: '截图时',
       tooltipHotkey: '快捷键 {key}',
       copied: '截图已复制到剪贴板。',
       saved: '截图已保存到“下载”文件夹。',
+      reveal: '在访达中显示',
+      idle: '截图 10 分钟没有操作，已自动关闭。',
       lost: '截图结果已失效，请重新截图。',
       tooltipHiding: '截图时隐藏本窗口（按住 Shift 点击则保留）',
       tooltipKeeping: '截图时保留本窗口',
       options: '截图选项',
-      hideWindow: '截图时隐藏当前窗口',
-      keepWindow: '截图时不隐藏窗口',
+      hideWindow: '隐藏本窗口',
+      keepWindow: '保留本窗口',
       capturing: '正在截图…',
-      permission: '需要允许 DeepSeek Harness 录制屏幕：系统设置 › 隐私与安全性 › 录屏与系统录音。开启后再点一次截图；如果仍然提示，请重启 DeepSeek Harness。',
+      permission: '截图需要“录屏与系统录音”权限。请在 系统设置 › 隐私与安全性 › 录屏与系统录音 中打开 DeepSeek Harness，然后退出并重新打开 DeepSeek Harness。',
       openSettings: '打开系统设置',
       busy: '已有一个截图正在进行。',
-      refused: '截图已完成，但输入框现在不能添加图片。',
+      refused: '截图已完成，但输入框现在不能添加图片。可以稍后重新添加，或先复制图片。',
       retry: '重新添加',
+      copyImage: '复制图片',
+      copyFailed: '无法复制图片：{message}',
       timeout: '截图等待超时，已取消。',
       unloading: '截图插件正在重新加载，请稍后再试。',
       failed: '截图失败：{message}',
@@ -42,29 +49,36 @@ window.__ModuleLoader__.load({
     const en = {
       label: 'Screenshot',
       tooltip: 'Take a screenshot and add it to the message',
-      tooltipKeys: 'Drag a region or click a window, then annotate, blur or number; Return sends, Esc cancels',
-      tooltipFallback: 'While selecting, press Space for a window or Esc to cancel (annotation needs the Xcode Command Line Tools)',
+      tooltipKeys: 'Drag to select or click a window. Annotate, redact, add numbers. Return adds it, Esc cancels.',
+      tooltipFallback: 'Press Space for a window, Esc to cancel. For annotation, redaction and the hotkey, run xcode-select --install in Terminal, then reload (⌘R).',
+      tooltipBuilding: 'The screenshot editor is being prepared for first use (about half a minute)',
+      building: 'Preparing the screenshot editor (first use only). It opens when ready.',
       hotkeyGroup: 'Global hotkey (capture from any app into here)',
       hotkeyOff: 'No hotkey',
       hotkeyTaken: 'Another app already uses this hotkey. Pick another one.',
       hotkeyFailed: 'Could not set the hotkey: {message}',
-      hotkeyStale: 'The plugin\'s Host half is an older version without the hotkey. Quit DeepSeek Harness completely and open it again.',
+      hotkeyStale: 'The plugin\'s background service is out of date and has no hotkey. Quit DeepSeek Harness completely and reopen it.',
+      hotkeyName: 'Hotkey {keys}',
       windowGroup: 'While capturing',
       tooltipHotkey: 'Hotkey {key}',
       copied: 'Screenshot copied to the clipboard.',
       saved: 'Screenshot saved to Downloads.',
+      reveal: 'Show in Finder',
+      idle: 'The screenshot closed after 10 idle minutes.',
       lost: 'The screenshot result expired. Take it again.',
       tooltipHiding: 'This window hides while you select (Shift-click keeps it)',
       tooltipKeeping: 'This window stays visible while you select',
       options: 'Screenshot options',
-      hideWindow: 'Hide this window while capturing',
+      hideWindow: 'Hide this window',
       keepWindow: 'Keep this window visible',
       capturing: 'Taking screenshot…',
-      permission: 'Allow DeepSeek Harness to record the screen in System Settings › Privacy & Security › Screen & System Audio Recording, then click Screenshot again. If this message returns, restart DeepSeek Harness.',
+      permission: 'Screenshots need Screen & System Audio Recording permission. Turn on DeepSeek Harness in System Settings › Privacy & Security › Screen & System Audio Recording, then quit and reopen DeepSeek Harness.',
       openSettings: 'Open System Settings',
       busy: 'A screenshot is already in progress.',
-      refused: 'The screenshot was taken, but the composer cannot add images right now.',
+      refused: 'The screenshot was taken, but the composer cannot add images right now. Add it again later, or copy it first.',
       retry: 'Add again',
+      copyImage: 'Copy image',
+      copyFailed: 'Could not copy the image: {message}',
       timeout: 'The screenshot timed out and was cancelled.',
       unloading: 'The screenshot plugin is reloading. Try again in a moment.',
       failed: 'Screenshot failed: {message}',
@@ -200,6 +214,10 @@ window.__ModuleLoader__.load({
     const hotkeyParts = choice => choice.key === '' ? [] : [...['control', 'option', 'shift', 'command']
       .filter(m => choice.modifiers.includes(m)).map(m => MOD_SYMBOLS[m]), choice.key]
     const hotkeyLabel = choice => hotkeyParts(choice).join('')
+    const MOD_NAMES = { control: 'Control', option: 'Option', shift: 'Shift', command: 'Command' }
+    /** "Control-Option-A", for screen readers: the keycap symbols are hidden from them. */
+    const hotkeySpoken = choice => [...['control', 'option', 'shift', 'command']
+      .filter(m => choice.modifiers.includes(m)).map(m => MOD_NAMES[m]), choice.key].join('-')
 
     const hotkeys = {
       choice: (() => {
@@ -259,9 +277,11 @@ window.__ModuleLoader__.load({
             const after = hotkeys.seq === undefined ? -1 : hotkeys.seq
             const response = await fetch(`${ROUTE}/events?after=${String(after)}`, { cache: 'no-store' })
             if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
-            const { seq, hotkey: hostKey } = await response.json()
+            const { seq, hotkey: hostKey, instance } = await response.json()
             // A restarted Host starts over at 0 with no hotkey: take its counter and re-send the choice.
-            if (hotkeys.seq !== undefined && seq < hotkeys.seq) hotkeys.seq = undefined
+            const restarted = typeof instance === 'string' && hotkeys.instance !== undefined && instance !== hotkeys.instance
+            if (typeof instance === 'string') hotkeys.instance = instance
+            if (restarted || (hotkeys.seq !== undefined && seq < hotkeys.seq)) hotkeys.seq = undefined
             if (hotkeys.seq !== undefined && seq > hotkeys.seq) {
               // Every open page hears the press and the Host gives it to the first claim;
               // a page in a background tab waits a little so a visible page wins.
@@ -275,7 +295,10 @@ window.__ModuleLoader__.load({
             const same = hostKey !== undefined && hostKey.key === wanted.key
               && [...hostKey.modifiers].sort().join() === [...wanted.modifiers].sort().join()
             if (hostKey !== undefined && !same && hotkeys.status.message !== 'pending' && hotkeys.status.ok) {
-              void hotkeys.apply(wanted)
+              // After a restart this page restores its choice. Otherwise another page (another tab,
+              // or the Desktop window beside a browser) changed it: follow, instead of fighting over it.
+              if (restarted || typeof instance !== 'string') void hotkeys.apply(wanted)
+              else hotkeys.adopt(hostKey)
             }
           } catch {
             failures += 1
@@ -288,6 +311,21 @@ window.__ModuleLoader__.load({
         hotkeys.takers = [handler, ...hotkeys.takers.filter(h => h !== handler)]
         return () => { hotkeys.takers = hotkeys.takers.filter(h => h !== handler) }
       },
+      /** Show and save the hotkey another page registered, without sending it again. */
+      adopt(hostKey) {
+        const sameKeys = c => c.key === hostKey.key && [...c.modifiers].sort().join() === [...(hostKey.modifiers ?? [])].sort().join()
+        const choice = HOTKEY_CHOICES.find(sameKeys) ?? HOTKEY_CHOICES[0]
+        hotkeys.choice = choice
+        try { window.localStorage.setItem(HOTKEY_KEY, choice.id) } catch {}
+        hotkeys.status = { ok: true, message: choice.key === '' ? 'off' : 'ok' }
+        hotkeys.notify()
+      },
+    }
+    // Another tab of this page saved a new choice: show it here too.
+    const onStorage = (event) => {
+      if (event.key !== HOTKEY_KEY) return
+      const choice = HOTKEY_CHOICES.find(c => c.id === event.newValue)
+      if (choice !== undefined && choice !== hotkeys.choice) { hotkeys.choice = choice; hotkeys.notify() }
     }
 
     /**
@@ -305,6 +343,16 @@ window.__ModuleLoader__.load({
       },
       subscribe(listener) { windowPref.listeners.add(listener); return () => { windowPref.listeners.delete(listener) } },
       snapshot() { return windowPref.value },
+    }
+
+    /** /Users/name/Downloads/x.png → ~/Downloads/x.png, for display only. */
+    function shortPath(path) {
+      return path.replace(/^\/Users\/[^/]+(?=\/)/u, '~')
+    }
+
+    /** Put the image on the clipboard, for when the composer cannot take it right now. */
+    async function copyImage(file) {
+      await navigator.clipboard.write([new ClipboardItem({ [file.type || 'image/png']: file })])
     }
 
     function screenshotName() {
@@ -441,7 +489,8 @@ window.__ModuleLoader__.load({
       }, [])
 
       // Window hiding only applies inside the Desktop window; a browser page never hides anything.
-      const canChoose = inDesktopWindow() && status?.canHideWindow === true
+      // The system fallback (no Swift compiler) never hides the window, so it offers no choice.
+      const canChoose = inDesktopWindow() && status?.canHideWindow === true && status?.editor !== 'fallback'
       const hides = canChoose && (savedPref ?? (status?.hideWindow === false ? 'keep' : 'hide')) === 'hide'
       // The hotkey needs the editor, not the system fallback.
       const canHotkey = status?.editor !== 'fallback'
@@ -517,8 +566,8 @@ window.__ModuleLoader__.load({
       // Escape (consumed, so the composer's Esc-Esc stop does not see it) or a click elsewhere closes any notice.
       useEffect(() => {
         if (notice === null) return
-        if (notice.action !== undefined) primaryRef.current?.focus({ preventScroll: true })
-        const timer = notice.action === undefined ? setTimeout(() => { setNotice(null) }, 8000) : undefined
+        if (notice.action !== undefined && notice.action !== 'reveal') primaryRef.current?.focus({ preventScroll: true })
+        const timer = notice.action === undefined || notice.action === 'reveal' ? setTimeout(() => { setNotice(null) }, 8000) : undefined
         const onKey = (event) => {
           if (event.key !== 'Escape' || event.isComposing) return
           event.preventDefault()
@@ -556,7 +605,15 @@ window.__ModuleLoader__.load({
         const button = buttonRef.current
         if (!mounted.current || button === null || !button.isConnected) return
         claimPasteRoute()
-        if (addToComposer(file)) { setNotice(null); return }
+        if (addToComposer(file)) {
+          setNotice(null)
+          // claimPasteRoute may have moved focus to this button; typing goes on in the editor.
+          if (document.activeElement === button) {
+            const editor = button.closest('[data-composer-card]')?.querySelector('[contenteditable="true"], textarea')
+            if (editor instanceof HTMLElement) editor.focus({ preventScroll: true })
+          }
+          return
+        }
         show({ level: 'error', text: t('refused'), action: 'retry', file })
       }, [claimPasteRoute, show, t])
 
@@ -571,11 +628,15 @@ window.__ModuleLoader__.load({
         if (state === 'cancelled') return
         if (state === 'permission') show({ level: 'warn', text: t('permission'), action: 'settings' })
         else if (state === 'copied') show({ level: 'success', text: t('copied') })
-        else if (state === 'saved') show({ level: 'success', text: t('saved'), detail: typeof body.path === 'string' ? body.path : undefined })
+        else if (state === 'saved') {
+          const path = typeof body.path === 'string' ? body.path : undefined
+          show({ level: 'success', text: t('saved'), detail: path === undefined ? undefined : shortPath(path), action: path === undefined ? undefined : 'reveal', path })
+        }
+        else if (state === 'idle') show({ level: 'info', text: t('idle') })
         else if (state === 'busy') show({ level: 'info', text: t('busy') })
         else if (state === 'timeout') show({ level: 'info', text: t('timeout') })
         else if (state === 'unloading') show({ level: 'info', text: t('unloading') })
-        else if (state === 'unknown') show({ level: 'info', text: t('lost') })
+        else if (state === 'unknown' || state === 'delivered') show({ level: 'info', text: t('lost') })
         else show({ level: 'error', text: t('failed', { message: body.message ?? `HTTP ${String(status)}` }) })
       }, [show, t])
 
@@ -590,10 +651,14 @@ window.__ModuleLoader__.load({
         setHover(false)
         setMenuOpen(false)
         setCapturing(true)
+        // The first capture waits for the editor to compile; say so instead of a silent spinner.
+        if (status?.editor === 'building') show({ level: 'info', text: t('building') })
         try {
           const lang = String(document.documentElement.lang || navigator.language).toLowerCase().startsWith('zh') ? 'zh' : 'en'
           const pressQuery = event.type === 'hotkey' ? `&press=${String(event.press)}` : ''
-          const query = `?window=${hide ? 'hide' : 'keep'}${hide ? '' : '&keepWindow=1'}&lang=${lang}${pressQuery}`
+          // In the Desktop window, an added image brings this window to the front, also after a hotkey press in another app.
+          const frontQuery = inDesktopWindow() ? '&front=1' : ''
+          const query = `?window=${hide ? 'hide' : 'keep'}${hide ? '' : '&keepWindow=1'}&lang=${lang}${pressQuery}${frontQuery}`
           const started = await fetch(`${ROUTE}/capture${query}`, { method: 'POST', cache: 'no-store' })
           const startBody = await started.json().catch(() => ({}))
           // Another open page took this hotkey press; it shows the result, this page says nothing.
@@ -614,6 +679,8 @@ window.__ModuleLoader__.load({
             report(body, response.status)
             return
           }
+          // The page stops waiting; the editor is closed too instead of being left on screen.
+          fetch(`${ROUTE}/cancel?id=${encodeURIComponent(startBody.id)}`, { method: 'POST', cache: 'no-store' }).catch(() => {})
           show({ level: 'info', text: t('timeout') })
         } catch (error) {
           show({ level: 'error', text: t('failed', { message: error instanceof Error ? error.message : String(error) }) })
@@ -621,7 +688,7 @@ window.__ModuleLoader__.load({
           jobRef.current = undefined
           if (mounted.current) setCapturing(false)
         }
-      }, [capturing, disabled, hides, claimPasteRoute, deliver, report, show, t])
+      }, [capturing, disabled, hides, status, claimPasteRoute, deliver, report, show, t])
 
       // Hotkey presses go to the composer that last had focus (else the first one mounted).
       const captureRef = useRef(capture)
@@ -643,9 +710,10 @@ window.__ModuleLoader__.load({
       const label = capturing ? t('capturing') : t('label')
       const windowHint = canChoose ? t(hides ? 'tooltipHiding' : 'tooltipKeeping') : null
       const keysHint = t(status.editor === 'fallback' ? 'tooltipFallback' : 'tooltipKeys')
+      const buildingHint = status.editor === 'building' ? t('tooltipBuilding') : null
       const activeHotkey = canHotkey && hotkeyStatus.ok && hotkeyChoice.key !== '' ? hotkeyLabel(hotkeyChoice) : ''
       const hotkeyHint = activeHotkey === '' ? null : t('tooltipHotkey', { key: activeHotkey })
-      const description = [t('tooltip'), keysHint, windowHint, hotkeyHint].filter(Boolean).join('. ')
+      const description = [t('tooltip'), buildingHint, keysHint, windowHint, hotkeyHint].filter(Boolean).join('. ')
       let hotkeyWarning = null
       if (canHotkey && !hotkeyStatus.ok) {
         hotkeyWarning = hotkeyStatus.message === 'taken' ? t('hotkeyTaken')
@@ -653,10 +721,11 @@ window.__ModuleLoader__.load({
             : t('hotkeyFailed', { message: hotkeyStatus.message })
       }
 
-      const menuItem = (key, checked, text, onSelect, { icon, trailing } = {}) => h('button', {
+      const menuItem = (key, checked, text, onSelect, { icon, trailing, label } = {}) => h('button', {
         key,
         type: 'button',
         role: 'menuitemradio',
+        'aria-label': label,
         className: 'dsh-shot-item',
         'aria-checked': checked,
         tabIndex: -1,
@@ -668,10 +737,25 @@ window.__ModuleLoader__.load({
       h('span', { className: 'dsh-shot-check' }, checked ? h(CheckIcon) : null))
 
       let action = null
-      if (notice?.action === 'settings') {
+      let secondary = null
+      if (notice?.action === 'reveal') {
+        action = h('button', {
+          ref: primaryRef, type: 'button', className: 'dsh-shot-action', onClick: () => {
+            closeNotice()
+            fetch(`${ROUTE}/reveal`, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: notice.path }) }).catch(() => {})
+          },
+        }, t('reveal'))
+      } else if (notice?.action === 'settings') {
         action = h('button', { ref: primaryRef, type: 'button', className: 'dsh-shot-action', 'data-primary': '', onClick: openSettings }, t('openSettings'))
       } else if (notice?.action === 'retry') {
         action = h('button', { ref: primaryRef, type: 'button', className: 'dsh-shot-action', 'data-primary': '', onClick: () => { deliver(notice.file) } }, t('retry'))
+        secondary = h('button', {
+          type: 'button', className: 'dsh-shot-action', onClick: () => {
+            const file = notice.file
+            copyImage(file).then(() => { show({ level: 'success', text: t('copied') }) },
+              (error) => { show({ level: 'error', text: t('copyFailed', { message: error instanceof Error ? error.message : String(error) }), action: 'retry', file }) })
+          },
+        }, t('copyImage'))
       }
 
       // Keep the editor's focus and caret, as the host's own composer buttons do.
@@ -711,6 +795,7 @@ window.__ModuleLoader__.load({
           }, h(CaretIcon))),
         tipOpen && h(Floating, { anchor: splitRef, align: 'center', className: 'dsh-shot-tip', role: 'tooltip', 'aria-hidden': true },
           h('span', { className: 'dsh-shot-tip-head' }, t('tooltip'), activeHotkey !== '' ? h(Keys, { choice: hotkeyChoice }) : null),
+          buildingHint !== null ? h('small', null, buildingHint) : null,
           h('small', null, keysHint),
           windowHint !== null ? h('small', null, windowHint) : null),
         menuOpen && h(Floating, {
@@ -726,6 +811,7 @@ window.__ModuleLoader__.load({
           'hotkey-' + choice.id, hotkeyChoice.id === choice.id,
           choice.key === '' ? t('hotkeyOff') : h(Keys, { choice }),
           () => { chooseHotkey(choice) },
+          { label: choice.key === '' ? undefined : t('hotkeyName', { keys: hotkeySpoken(choice) }) },
         )) : []),
         hotkeyWarning !== null && h('div', { className: 'dsh-shot-warn', role: 'alert' }, h(Glyph, { name: 'error', size: 14 }), h('span', null, hotkeyWarning))),
         notice !== null && h(Floating, {
@@ -738,6 +824,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dsh-shot-actions' },
           // Beside a main action, Close only dismisses, so it drops its outline.
           h('button', { type: 'button', className: 'dsh-shot-action', 'data-ghost': action !== null ? '' : undefined, onClick: closeNotice }, t('dismiss')),
+          secondary,
           action)))
     }
 
@@ -754,6 +841,10 @@ window.__ModuleLoader__.load({
           return () => { style.remove() }
         }, 'screenshot: styles')
         ctx.effect(() => () => { support.dispose() }, 'screenshot: status retry')
+        ctx.effect(() => {
+          window.addEventListener('storage', onStorage)
+          return () => { window.removeEventListener('storage', onStorage) }
+        }, 'screenshot: hotkey choice from other tabs')
         ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
           name: 'conversation.input.left', id: 'local-screenshot', order: 10, locale: NS,
           label: () => ctx.locale.bind(NS)('label'),

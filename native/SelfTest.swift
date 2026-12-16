@@ -36,7 +36,7 @@ func runSelfTest(directory: String) {
   // Selection covers the dark half's text strip and leaves room for the toolbars below.
   view.selection = CGRect(x: 70, y: 140, width: 500, height: 310)
 
-  var label = Annotation(tool: .text, a: CGPoint(x: 110, y: 470), b: .zero, color: palette[0], width: 3)
+  var label = Annotation(tool: .text, a: CGPoint(x: 110, y: 400), b: .zero, color: palette[0], width: 3)
   label.text = tr("标注文字 Abc", "Label text Abc")
   label.fontSize = 24
   // The three redaction treatments side by side across the text strip — a pixelated box, a
@@ -107,7 +107,7 @@ func runSelfTest(directory: String) {
   check(topAnnotation(at: CGPoint(x: 268, y: 224), in: items) == 1, "hit ellipse edge")
   check(topAnnotation(at: CGPoint(x: 327, y: 235), in: items) == 2, "hit arrow shaft")
   check(topAnnotation(at: CGPoint(x: 400, y: 440), in: items) == 7, "hit marker 1")
-  check(topAnnotation(at: CGPoint(x: 115, y: 472), in: items) == 6, "hit text")
+  check(topAnnotation(at: CGPoint(x: 115, y: 402), in: items) == 6, "hit text")
   check(topAnnotation(at: CGPoint(x: 255, y: 183), in: items) == 5, "hit mosaic brush")
   check(topAnnotation(at: CGPoint(x: 345, y: 183), in: items) == 9, "hit solid cover")
 
@@ -127,6 +127,16 @@ func runSelfTest(directory: String) {
   let blurred = pixelHex(export, at: CGPoint(x: 120 - view.selection.minX, y: 182 - view.selection.minY),
                          scale: 2, viewHeight: view.selection.height)
   check(blurred != nil && original != blurred, "box mosaic changes pixels")
+  // A mosaic placed over a cover later must not bring the covered pixels back.
+  var overMosaic = Annotation(tool: .mosaic, a: CGPoint(x: 300, y: 160), b: CGPoint(x: 400, y: 205), color: palette[0], width: 26)
+  overMosaic.brush = false
+  if let layered = renderSelection(view.selection, frozen: frozen, annotations: view.annotations + [overMosaic]) {
+    let layeredHex = pixelHex(layered, at: CGPoint(x: 345 - view.selection.minX, y: 183 - view.selection.minY),
+                              scale: 2, viewHeight: view.selection.height) ?? "nil"
+    check(close(layeredHex), "cover stays on top of a later mosaic \(layeredHex)")
+  } else {
+    check(false, "layered render")
+  }
 
   view.snapshot()
   view.annotations.remove(at: 7) // delete marker 1, then renumber

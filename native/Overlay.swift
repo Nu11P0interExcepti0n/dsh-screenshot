@@ -37,6 +37,8 @@ final class OverlayView: NSView, NSTextFieldDelegate {
   /// When editing an existing text, its index; committing replaces it.
   var editingTextIndex: Int?
   var notice: (text: String, until: Date)?
+  /// When a right-click last asked to confirm discarding the annotations; a second one within 2 s does it.
+  var discardAskedAt = Date.distantPast
   /// The toolbar button under the pointer; its tip is drawn by this view.
   var tipButton: ToolButton?
 
@@ -123,9 +125,11 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     let cancel = ToolButton(tip: tr("退出截图", "Cancel"), keys: "Esc")
     cancel.glyph = Glyph.close
     cancel.onPress = { [weak self] in self?.finish("cancel") }
-    let send = SendButton(title: tr("发送", "Send"), tip: tr("添加到输入框", "Add to the composer"), keys: "↩")
+    // The image goes into the message being written, not to the model: "Add", not "Send".
+    let send = SendButton(title: tr("添加", "Add"), tip: tr("添加到输入框", "Add to the message"), keys: "↩")
     send.onPress = { [weak self] in self?.complete("send") }
-    items.append(contentsOf: [save, copy, cancel, send])
+    // A gap keeps Cancel, which drops the whole capture, from sitting flush against Add.
+    items.append(contentsOf: [save, copy, cancel, separatorView(), send])
     for case let button as ToolButton in items { wire(button) }
     pack(items, into: toolbar)
     optionsRow.isHidden = true
@@ -422,10 +426,10 @@ final class OverlayView: NSView, NSTextFieldDelegate {
       context.saveGState()
       context.clip(to: local(selection))
       context.translateBy(x: -origin.x, y: -origin.y)
-      for (index, item) in annotations.enumerated() where index != editingTextIndex {
-        drawAnnotation(item, frozen: frozen, in: context)
-      }
-      if let current { drawAnnotation(current, frozen: frozen, in: context) }
+      // Same order as the export: solid covers above everything, so the preview shows what is saved.
+      var shownItems = annotations.enumerated().filter { $0.offset != editingTextIndex }.map(\.element)
+      if let current { shownItems.append(current) }
+      for item in paintOrder(shownItems) { drawAnnotation(item, frozen: frozen, in: context) }
       context.restoreGState()
       drawSelectedAnnotation(in: context)
       drawBrushCursor(in: context)

@@ -22,7 +22,8 @@ class ToolButton: NSButton {
   /// The shortcut shown beside the tip, dimmer.
   let keys: String?
   var active = false { didSet { needsDisplay = true } }
-  var enabledLook = true { didSet { needsDisplay = true } }
+  /// Dimmed and inert; VoiceOver hears it as unavailable too.
+  var enabledLook = true { didSet { needsDisplay = true; setAccessibilityEnabled(enabledLook) } }
   var hovered = false { didSet { if hovered != oldValue { needsDisplay = true } } }
   /// The fill of the chosen state: the accent for tools, a light fill for options.
   var activeFill = Ink.chosen

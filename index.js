@@ -8,17 +8,19 @@
  * Routes (inside Connection's authentication fence, owner only):
  *   GET  /api/local-screenshot/status           support, window options, editor state, hotkey
  *   POST /api/local-screenshot/capture          start a job; ?window=hide|keep, ?lang=zh|en,
- *        ?press=N claims hotkey press N (each press is given to one page only)
+ *        ?press=N claims hotkey press N (each press is given to one page only),
+ *        ?front=1 brings the Desktop window to the front when the image is added
  *        202 {id} | 409 busy | 409 claimed | 503 unloading
  *   GET  /api/local-screenshot/result?id=…      wait up to 25 s for the job
- *        200 image/png (send) | 200 {state:'pending'|'copied'|'saved'|'cancelled'|'failed'|'permission'} | 404
+ *        200 image/png (send) | 200 {state:'pending'|'copied'|'saved'|'cancelled'|'idle'|'failed'|'permission'} | 404
  *   POST /api/local-screenshot/cancel?id=…      stop a running job
  *   GET  /api/local-screenshot/events?after=N   wait up to 25 s for hotkey presses after N
  *   POST /api/local-screenshot/hotkey           body {key, modifiers}; key '' turns it off
  *   POST /api/local-screenshot/permission       open the Screen Recording settings pane
+ *   POST /api/local-screenshot/reveal           body {path}; select a file this Host saved in Finder
  */
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CACHE_DIR, createEditorBuilder, ensureCacheDir, EditorDaemon, EditorUnavailable, run } from './daemon.js'
@@ -26,7 +28,7 @@ import { CACHE_DIR, createEditorBuilder, ensureCacheDir, EditorDaemon, EditorUna
 export const inject = ['connection']
 
 /** Raised with every Host protocol change; the page compares it to find a stale Host. */
-export const HOST_VERSION = 3
+export const HOST_VERSION = 4
 const BASE = '/api/local-screenshot'
 const SCREENCAPTURE = '/usr/sbin/screencapture'
 const OPEN = '/usr/bin/open'
@@ -38,6 +40,8 @@ const POLL_WAIT_MS = 25_000
 const RESULT_TTL_MS = 5 * 60 * 1000
 const SCREEN_RECORDING_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
 const MODIFIERS = new Set(['command', 'option', 'control', 'shift'])
+/** Saved files the page may ask to show in Finder: only ones this Host saved, the latest few. */
+const REVEALABLE_MAX = 20
 
 /** The `.app` bundle that owns this Host process, or undefined outside the Desktop app. */
 function appBundlePath() {
@@ -74,6 +78,9 @@ export function apply(ctx, config) {
   const hotkeyWaiters = new Set()
   let hotkey = { key: '', modifiers: [], ok: true, message: 'off' }
   let editorState = 'building'
+  const revealable = []
+  /** Changes with every activation, so a page can tell a restarted Host from another page's hotkey change. */
+  const instance = randomUUID()
 
   const daemon = new EditorDaemon({
     builder,
@@ -137,8 +144,10 @@ export function apply(ctx, config) {
     }
   }
 
-  async function runCapture(target, { wantHide, lang }) {
-    const { signal } = target.controller
+  async function runCapture(target, { wantHide, lang, front }) {
+    // An editor that never shows its overlay (a capture API that never answers) still answers
+    // pings, so the watchdog keeps it; this outer bound ends the job instead of leaving it busy.
+    const signal = AbortSignal.any([target.controller.signal, AbortSignal.timeout(CAPTURE_TIMEOUT_MS)])
     let directory
     try {
       directory = await mkdtemp(join(tmpdir(), 'dsh-screenshot-'))
@@ -159,21 +168,34 @@ export function apply(ctx, config) {
       signal.throwIfAborted()
       // The editor brought the hidden window back; bring this app to the front too. When the
       // editor crashed (or the watchdog stopped it) nothing showed the window again: do it here.
-      if (bundle !== undefined && (result.restored === true || (result.crashed === true && wantHide))) await run(OPEN, [bundle])
+      // An image added from a hotkey press in another app comes to the front as well, so the user sees it.
+      const comeForward = result.restored === true || (result.crashed === true && wantHide) || (front && result.action === 'send')
+      if (bundle !== undefined && comeForward) await run(OPEN, [bundle])
       switch (result.action) {
         case 'send': finishJob(target, { state: 'image', bytes: await readFile(output) }); break
         case 'copy': finishJob(target, { state: 'copied' }); break
-        case 'save': finishJob(target, { state: 'saved', path: result.path }); break
+        case 'save':
+          if (typeof result.path === 'string') {
+            revealable.push(result.path)
+            if (revealable.length > REVEALABLE_MAX) revealable.shift()
+          }
+          finishJob(target, { state: 'saved', path: result.path })
+          break
         case 'permission': finishJob(target, { state: 'permission' }); break
         case 'busy': finishJob(target, { state: 'busy' }); break
-        case 'cancel': finishJob(target, { state: 'cancelled' }); break
-        default: finishJob(target, { state: 'failed', message: String(result.message ?? 'The screenshot editor failed.') })
+        // The editor closes itself after 10 idle minutes; the page says so instead of staying silent.
+        case 'cancel': finishJob(target, { state: result.reason === 'idle' ? 'idle' : 'cancelled' }); break
+        default: finishJob(target, { state: 'failed', message: String(result.message ?? 'The screenshot editor failed.').slice(0, 500) })
       }
     } catch (error) {
-      if (signal.aborted) finishJob(target, { state: lifetime.signal.aborted ? 'unloading' : 'cancelled' })
-      else {
+      if (signal.aborted) {
+        // Only the outer bound fired: stop the editor's capture too, so its overlay never stays up.
+        const timedOut = !target.controller.signal.aborted
+        if (timedOut) target.controller.abort()
+        finishJob(target, { state: lifetime.signal.aborted ? 'unloading' : timedOut ? 'timeout' : 'cancelled' })
+      } else {
         ctx.logger?.warn?.('screenshot: capture failed', error)
-        finishJob(target, { state: 'failed', message: error instanceof Error ? error.message : String(error) })
+        finishJob(target, { state: 'failed', message: (error instanceof Error ? error.message : String(error)).slice(0, 500) })
       }
     } finally {
       if (directory !== undefined) await rm(directory, { recursive: true, force: true }).catch(() => {})
@@ -199,13 +221,14 @@ export function apply(ctx, config) {
       || (requested !== 'hide' && (params.get('keepWindow') === '1' || !hideWindow))
     const wantHide = !keepWindow && bundle !== undefined
     const lang = params.get('lang') === 'en' ? 'en' : 'zh'
+    const front = params.get('front') === '1'
     const controller = new AbortController()
     const onUnload = () => { controller.abort() }
     lifetime.signal.addEventListener('abort', onUnload, { once: true })
     const target = { id: randomUUID(), controller, waiters: new Set(), outcome: undefined }
     job = target
     // Drop the unload listener when the job ends, so captures do not pile up listeners.
-    target.done = runCapture(target, { wantHide, lang })
+    target.done = runCapture(target, { wantHide, lang, front })
       .finally(() => { lifetime.signal.removeEventListener('abort', onUnload) })
     return json(202, { id: target.id })
   }
@@ -220,6 +243,8 @@ export function apply(ctx, config) {
     if (outcome.state === 'image') {
       const headers = { 'content-type': 'image/png', ...NO_STORE }
       if (outcome.fallback === true) headers['x-screenshot-fallback'] = '1'
+      // Handed over once: the screenshot is not kept in memory for anyone who asks again.
+      target.outcome = { state: 'delivered' }
       return new Response(outcome.bytes, { status: 200, headers })
     }
     return json(200, outcome.state === 'saved' ? { state: 'saved', path: outcome.path } : outcome)
@@ -236,7 +261,7 @@ export function apply(ctx, config) {
     // A page that has not seen any press yet learns the current counter without waiting.
     if (after >= 0 && hotkeySeq <= after) await waitFor(POLL_WAIT_MS, request.signal, hotkeyWaiters)
     // The current registration lets a page restore its saved hotkey after the Host restarts.
-    return json(200, { seq: hotkeySeq, hotkey: { key: hotkey.key, modifiers: hotkey.modifiers } })
+    return json(200, { seq: hotkeySeq, instance, hotkey: { key: hotkey.key, modifiers: hotkey.modifiers } })
   }
 
   async function setHotkey(request) {
@@ -271,6 +296,22 @@ export function apply(ctx, config) {
       if (!supported) return json(501, { code: 'unsupported' })
       const opened = await run(OPEN, [SCREEN_RECORDING_SETTINGS])
       return opened.error === null ? empty(204) : json(500, { code: 'failed', message: opened.stderr || String(opened.error) })
+    }],
+    // Only a file this Host saved (and still a plain file, not a link put in its place) is shown.
+    [`${BASE}/reveal`, ['POST'], async (request) => {
+      if (!supported) return json(501, { code: 'unsupported' })
+      let body
+      try { body = await request.json() } catch { return json(400, { code: 'invalid' }) }
+      const path = typeof body?.path === 'string' ? body.path : ''
+      if (!revealable.includes(path)) return json(404, { code: 'unknown' })
+      try {
+        if (!(await lstat(path)).isFile()) return json(404, { code: 'unknown' })
+      } catch {
+        return json(404, { code: 'unknown' })
+      }
+      // An absolute path, so `open` never reads it as an option; -R selects it instead of opening it.
+      const opened = await run(OPEN, ['-R', path])
+      return opened.error === null ? empty(204) : json(500, { code: 'failed' })
     }],
   ]
   // Each route registers on its own, so one failure cannot leave the others missing.

@@ -201,6 +201,14 @@ func endpointHandles(_ item: Annotation) -> [CGPoint]? {
 
 // MARK: - Export
 
+/**
+ * Annotations in drawing order: solid covers last. A pixelated mosaic is drawn from the original
+ * pixels, so one placed over a cover later would bring the covered text back as a recoverable mosaic.
+ */
+func paintOrder(_ annotations: [Annotation]) -> [Annotation] {
+  annotations.filter { !($0.tool == .mosaic && $0.solid) } + annotations.filter { $0.tool == .mosaic && $0.solid }
+}
+
 /// The selected region with annotations, at the display's full pixel resolution.
 func renderSelection(_ selection: CGRect, frozen: Frozen, annotations: [Annotation]) -> CGImage? {
   let scale = frozen.scale
@@ -214,7 +222,7 @@ func renderSelection(_ selection: CGRect, frozen: Frozen, annotations: [Annotati
   context.interpolationQuality = .high
   context.draw(frozen.image, in: frozen.frame)
   context.clip(to: selection)
-  for item in annotations { drawAnnotation(item, frozen: frozen, in: context) }
+  for item in paintOrder(annotations) { drawAnnotation(item, frozen: frozen, in: context) }
   return context.makeImage()
 }
 

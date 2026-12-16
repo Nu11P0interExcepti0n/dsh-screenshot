@@ -57,15 +57,23 @@ async function trustedBinary(path) {
 }
 
 /**
- * Run one executable without a shell.
+ * Run one executable without a shell. Like the editor, compilers and system tools get only the
+ * variables they need, never the Host's tokens and API keys.
  * @returns exit information; never rejects.
  */
-export function run(file, args, { signal, timeout = 15_000 } = {}) {
+export function run(file, args, { signal, timeout = 15_000, env = toolEnv() } = {}) {
   return new Promise((resolve) => {
-    execFile(file, args, { signal, timeout, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(file, args, { signal, timeout, env, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       resolve({ error, code: error?.code ?? 0, stdout: String(stdout ?? '').trim(), stderr: String(stderr ?? '').trim() })
     })
   })
+}
+
+/** The editor's variables plus those that choose the Xcode toolchain, for xcode-select and xcrun. */
+function toolEnv() {
+  const env = editorEnv()
+  for (const key of ['DEVELOPER_DIR', 'TOOLCHAINS', 'SDKROOT']) if (typeof process.env[key] === 'string') env[key] = process.env[key]
+  return env
 }
 
 /**
