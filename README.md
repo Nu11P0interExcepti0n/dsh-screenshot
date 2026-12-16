@@ -144,6 +144,10 @@ mkdir -p /tmp/selftest-en && /tmp/dsh-screenshot-editor --selftest /tmp/selftest
 
 ## 更新记录
 
+### 1.2.1
+
+- 修复：启用插件时，DeepSeek Harness 桌面端更新会报 “desktop update: task inspection timed out”。快捷键和截图结果的长轮询从每次最长 25 秒缩短为 5 秒，低于桌面端安装更新前等待请求结束的 10 秒上限。
+
 ### 1.2.0
 
 - 安全：不透明遮挡始终画在马赛克之上；编译和系统工具不再继承环境变量；图片交付后立即从内存丢弃；截图有 30 分钟总超时，页面放弃等待时会关掉编辑器。
@@ -172,6 +176,8 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 **Privacy:** screenshots stay on your computer until you send the message. The plugin only talks to the local DeepSeek Harness Host and contacts no external server.
 
 **Security:** redaction is not the same as removing content. Pixelation is a downscale-and-upscale, and its grid can be recovered, so short text such as a password or a token may be reversible; use the **solid cover** in the redaction tool for anything secret, because it paints an opaque block. Solid covers are always drawn last, so a mosaic added over one later cannot bring the covered text back. The compiled editor lives in `~/Library/Caches/dsh-screenshot/` with mode `0700` and is only reused when the file belongs to your account and nobody else can write it. Neither the editor nor the compiler and system tools inherit DeepSeek Harness's environment variables. The image is dropped from memory once the composer receives it, and a capture ends after 30 minutes at most. A hung editor is restarted instead of leaving a screen-covering overlay behind, and a crash shows the hidden window again. Saving to Downloads never overwrites or writes through a link, and Show in Finder only accepts a file this plugin just saved. Copy puts the image on the system clipboard, where clipboard managers and Universal Clipboard can see it.
+
+**1.2.1:** fixes DeepSeek Harness desktop updates failing with "desktop update: task inspection timed out" while the plugin is on. Hotkey and capture-result polls now wait at most 5 s instead of 25 s, below the 10 s Desktop allows open requests to finish before it installs an update.
 
 **1.2.0:** covers stay above mosaics; restricted environment for build tools; the image leaves memory after delivery; a 30-minute capture bound. The editor's main button reads Add, set apart from Cancel; reselecting with annotations takes two right-clicks; ⌘C/⌘V work while typing text and Esc keeps new text; first-use, idle and permission notices say what to do; Show in Finder after saving; Copy image when the composer refuses; a hotkey capture brings the window forward; screen-reader names for hotkey options; open pages no longer fight over the hotkey.
 

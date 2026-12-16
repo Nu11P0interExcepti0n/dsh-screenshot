@@ -11,10 +11,10 @@
  *        ?press=N claims hotkey press N (each press is given to one page only),
  *        ?front=1 brings the Desktop window to the front when the image is added
  *        202 {id} | 409 busy | 409 claimed | 503 unloading
- *   GET  /api/local-screenshot/result?id=…      wait up to 25 s for the job
+ *   GET  /api/local-screenshot/result?id=…      wait up to 5 s for the job
  *        200 image/png (send) | 200 {state:'pending'|'copied'|'saved'|'cancelled'|'idle'|'failed'|'permission'} | 404
  *   POST /api/local-screenshot/cancel?id=…      stop a running job
- *   GET  /api/local-screenshot/events?after=N   wait up to 25 s for hotkey presses after N
+ *   GET  /api/local-screenshot/events?after=N   wait up to 5 s for hotkey presses after N
  *   POST /api/local-screenshot/hotkey           body {key, modifiers}; key '' turns it off
  *   POST /api/local-screenshot/permission       open the Screen Recording settings pane
  *   POST /api/local-screenshot/reveal           body {path}; select a file this Host saved in Finder
@@ -34,8 +34,12 @@ const SCREENCAPTURE = '/usr/sbin/screencapture'
 const OPEN = '/usr/bin/open'
 /** The editor closes itself after 10 idle minutes; this is the Host's outer bound for the fallback. */
 const CAPTURE_TIMEOUT_MS = 30 * 60 * 1000
-/** One poll waits at most this long, well below the Desktop forwarder's 300 s response timeout. */
-const POLL_WAIT_MS = 25_000
+/**
+ * One poll waits at most this long. Before installing an update, Desktop refuses new API requests
+ * and gives the ones in flight 10 s to finish; a longer poll makes every update fail with
+ * "desktop update: task inspection timed out".
+ */
+const POLL_WAIT_MS = 5_000
 /** A finished job's result is kept this long for a page that reconnects. */
 const RESULT_TTL_MS = 5 * 60 * 1000
 const SCREEN_RECORDING_SETTINGS = 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'

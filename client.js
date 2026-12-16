@@ -665,8 +665,8 @@ window.__ModuleLoader__.load({
           if (startBody.code === 'claimed') return
           if (started.status !== 202 || typeof startBody.id !== 'string') { report(startBody, started.status); return }
           jobRef.current = startBody.id
-          // The editor can stay open for minutes; each poll waits up to 25 s on the Host.
-          for (let attempt = 0; attempt < 200; attempt++) {
+          // The editor can stay open for minutes; each poll waits up to 5 s on the Host.
+          for (let attempt = 0; attempt < 1000; attempt++) {
             const response = await fetch(`${ROUTE}/result?id=${encodeURIComponent(startBody.id)}`, { cache: 'no-store' })
             const type = response.headers.get('content-type') ?? ''
             if (response.ok && type.startsWith('image/')) {
