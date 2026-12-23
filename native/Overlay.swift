@@ -58,6 +58,13 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     self.frozen = frozen
     self.windows = windows
     super.init(frame: CGRect(origin: .zero, size: frozen.frame.size))
+    setAccessibilityRole(.group)
+    // A plain NSView is not an accessibility element unless this is explicit.
+    setAccessibilityElement(true)
+    setAccessibilityLabel(tr("截图编辑区域", "Screenshot editor"))
+    setAccessibilityHelp(tr(
+      "拖动框选，或单击选择窗口；也可以按回车选中指针下的窗口，没有窗口时选中整个屏幕。方向键移动指针或选区，按住 Option 调整选区大小。R 矩形，O 椭圆，A 箭头，P 画笔，M 打码，T 文字，N 序号。Command Z 撤销，Command Shift Z 重做，编辑时 Return 添加，Command C 复制，Command S 保存，Escape 退出。",
+      "Drag to select a region, or click to select a window. Return also selects the window under the pointer, or the whole display when there is none. Arrow keys move the pointer or selection; hold Option to resize the selection. R rectangle, O ellipse, A arrow, P pen, M redact, T text, N number. Command Z undo, Command Shift Z redo, Return adds while editing, Command C copy, Command S save, Escape cancel."))
     buildToolbar()
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -214,7 +221,7 @@ final class OverlayView: NSView, NSTextFieldDelegate {
   }
 
   func layoutToolbar() {
-    guard phase == .editing else { toolbar.isHidden = true; optionsRow.isHidden = true; return }
+    guard phase == .editing else { toolbar.isHidden = true; optionsRow.isHidden = true; updateAccessibilityValue(); return }
     toolbar.isHidden = false
     let s = local(selection)
     let size = toolbar.frame.size
@@ -228,6 +235,7 @@ final class OverlayView: NSView, NSTextFieldDelegate {
     optionsRow.frame.origin = CGPoint(x: min(max(8, x), bounds.width - optionsRow.frame.width - 8),
                                       y: min(max(8, ry), bounds.height - optionsRow.frame.height - 8))
     refreshToolbar()
+    updateAccessibilityValue()
   }
 
   // MARK: Tool and option changes
@@ -353,13 +361,41 @@ final class OverlayView: NSView, NSTextFieldDelegate {
   func enterEditing() {
     phase = .editing
     hover = nil
+    updateAccessibilityValue()
     layoutToolbar()
     window?.makeFirstResponder(self)
+  }
+
+  /// Keyboard equivalent of clicking the hovered window, or the whole display when the pointer
+  /// is over no window. Arrow keys position the pointer first, so the whole flow works without a mouse.
+  func selectHoveredOrDisplay() {
+    onStartSelection()
+    updateHover()
+    selection = hover ?? frozen.frame
+    enterEditing()
+  }
+
+  /// The selection's pixel size, exposed when VoiceOver lands on the canvas.
+  func updateAccessibilityValue() {
+    guard phase == .editing else {
+      setAccessibilityValue(nil)
+      return
+    }
+    let w = Int((selection.width * frozen.scale).rounded())
+    let h = Int((selection.height * frozen.scale).rounded())
+    setAccessibilityValue(tr("已选区域 \(w)×\(h) 像素", "Selected region \(w) by \(h) pixels"))
   }
 
   func flash(_ text: String) {
     notice = (text, Date().addingTimeInterval(1.6))
     needsDisplay = true
+    if window != nil {
+      let info: [NSAccessibility.NotificationUserInfoKey: Any] = [
+        .announcement: text,
+        .priority: NSAccessibilityPriorityLevel.high.rawValue,
+      ]
+      NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: info)
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in self?.needsDisplay = true }
   }
 
@@ -572,8 +608,8 @@ final class OverlayView: NSView, NSTextFieldDelegate {
   }
 
   func drawHint() {
-    let text = tr("拖动框选区域 · 单击选中窗口 · 按 C 复制颜色 · Esc 退出",
-                  "Drag to select · Click a window · C copies the color · Esc cancels")
+    let text = tr("拖动框选 · 单击或回车选窗口 · C 复制颜色 · Esc 退出",
+                  "Drag to select · Click or Return for a window · C copies color · Esc cancels")
     let font = NSFont.systemFont(ofSize: 13, weight: .medium)
     let size = (text as NSString).size(withAttributes: [.font: font])
     let height: CGFloat = 32

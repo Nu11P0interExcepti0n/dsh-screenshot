@@ -85,7 +85,7 @@ final class DisplayCache {
 
   /// Displays from a recent fetch, else a fresh one. Display changes invalidate the cache.
   func displays(_ completion: @escaping (Result<[SCDisplay], CaptureFailure>) -> Void) {
-    if let content, Date().timeIntervalSince(fetchedAt) < 600, content.displays.count == NSScreen.screens.count {
+    if let content, Date().timeIntervalSince(fetchedAt) < 600, Self.matchesScreens(content) {
       completion(.success(content.displays))
       return
     }
@@ -101,6 +101,16 @@ final class DisplayCache {
         completion(.success(content.displays))
       }
     }
+  }
+
+  /// A display added or removed can leave the same count; compare identities too.
+  private static func matchesScreens(_ content: SCShareableContent) -> Bool {
+    let screens = NSScreen.screens
+    let screenIDs = Set(screens.compactMap {
+      ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    })
+    let displayIDs = Set(content.displays.map(\.displayID))
+    return screenIDs.count == screens.count && displayIDs == screenIDs
   }
 
   func invalidate() { content = nil }

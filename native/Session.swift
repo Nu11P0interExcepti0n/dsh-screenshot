@@ -59,6 +59,7 @@ final class CaptureSession {
   var lastInput = Date()
   var monitor: Any?
   var idleTimer: Timer?
+  var freezeTimer: DispatchWorkItem?
 
   init(request: CaptureRequest, cache: DisplayCache, done: @escaping ([String: Any]) -> Void) {
     self.request = request
@@ -87,7 +88,22 @@ final class CaptureSession {
   private func freeze() {
     // Window frames are read before any overlay exists.
     let others = windowFrames(excluding: ProcessInfo.processInfo.processIdentifier)
+    var completed = false
+    // ScreenCaptureKit normally answers in well under a second. Do not leave a full-screen
+    // overlay (or the hidden app) waiting until the Host's 30-minute outer bound if it does not.
+    let timeout = DispatchWorkItem { [weak self] in
+      guard !completed else { return }
+      completed = true
+      self?.freezeTimer = nil
+      self?.report(["action": "failed", "message": tr("无法获取屏幕画面，请重试。", "Could not capture the screen. Try again.")])
+    }
+    freezeTimer = timeout
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: timeout)
     freezeScreens(cache: cache) { [weak self] result in
+      guard !completed else { return }
+      completed = true
+      timeout.cancel()
+      self?.freezeTimer = nil
       guard let self, !self.finished else { return }
       switch result {
       case .failure(.permission): self.report(["action": "permission"])
@@ -112,6 +128,8 @@ final class CaptureSession {
       window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
       window.acceptsMouseMovedEvents = true
       window.isReleasedWhenClosed = false
+      window.title = tr("截图编辑", "Screenshot editor")
+      window.setAccessibilityLabel(tr("截图编辑", "Screenshot editor"))
       let view = OverlayView(frozen: item, windows: others)
       view.finish = { [weak self, unowned view] action in self?.finish(action, from: view) }
       view.onStartSelection = { [weak self, unowned view] in
@@ -213,6 +231,8 @@ final class CaptureSession {
     monitor = nil
     idleTimer?.invalidate()
     idleTimer = nil
+    freezeTimer?.cancel()
+    freezeTimer = nil
     var out = result
     out["id"] = request.id
     if let app = hiddenApp {

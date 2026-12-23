@@ -10,7 +10,9 @@
 - 拖动框选区域，或单击直接选中某个窗口。选区边缘清晰，有 8 个手柄，支持放大镜、像素坐标和取色。
 - 标注工具：矩形、椭圆、箭头、画笔、打码（涂抹马赛克、框选马赛克、不透明遮挡）、文字、序号 ①②③。
 - 画好的标注可以再选中，然后移动、改颜色和大小，或删除；支持撤销和重做。
+- 点击命中顺序和绘制顺序一致：不透明遮挡上再画马赛克时，不会误选中被遮住的那一层。
 - 添加到输入框、复制到剪贴板、保存到“下载”文件夹；保存后可以直接“在访达中显示”。
+- 工具栏和画布支持 VoiceOver；系统开启“增强对比度”时，工具栏和文字标签更清晰。页面控件跟随 DeepSeek Harness 主题。
 
 ## 功能截图
 
@@ -50,6 +52,7 @@
 
 - 拖动框选，或单击选中鼠标下的窗口。
 - 选区可以拖动、调整大小。方向键每次移动 1 像素，按住 Shift 每次 10 像素，按住 ⌥ 调整大小。
+- 只用键盘时，方向键移动放大镜指针，回车或空格选中指针下的窗口；指针不在窗口上时选中整块屏幕。进入编辑后，方向键移动选区，按住 ⌥ 调整大小。
 - 放大镜显示像素坐标和颜色值。框选前按 C 复制颜色值。
 - 右键可以重新框选。已经画了标注时要连按两次右键（2 秒内），第一次只提示，避免误清掉标注。
 
@@ -65,6 +68,7 @@
 | 文字 | T | 回车或 Esc 确认；双击已有文字可重新编辑，这时 Esc 放弃修改。输入时可用 ⌘C ⌘V ⌘X ⌘A ⌘Z |
 | 序号 | N | 点一下放一个序号，删除后自动重排 |
 
+- 文字输入框靠近屏幕边缘时会自动移到可见区域，提交后也在这个位置落字。
 - 数字键 1–6 切换颜色。再按一次当前工具的快捷键，回到选择模式。
 - 选择模式下点已画好的标注，可以拖动、改颜色和大小，按 Delete 删除。
 - ⌘Z 撤销，⇧⌘Z 重做。颜色、大小和打码方式会被记住。
@@ -88,6 +92,12 @@
 还没选过时，默认值来自 `cordis.patch.yml` 里的 `hideWindow`（默认 `true`，即隐藏）。
 
 同时开着 Desktop 窗口和浏览器页面时，在任一处改快捷键，另一处会跟着更新，不会来回覆盖。
+
+### 无障碍和主题
+
+- 编辑器工具按钮会向 VoiceOver 朗读名称、快捷键、选中和禁用状态；画布会朗读选区像素尺寸，临时提示会作为公告朗读。
+- 工具按钮有键盘焦点环。系统开启“增强对比度”后，工具栏使用更实的底色和更清晰的边框。
+- 页面里的按钮、菜单和提示使用 DeepSeek Harness 主题变量，并支持“减少动态效果”“增强对比度”和强制颜色模式。
 
 ## 已知限制
 
@@ -144,6 +154,15 @@ mkdir -p /tmp/selftest-en && /tmp/dsh-screenshot-editor --selftest /tmp/selftest
 
 ## 更新记录
 
+### 1.2.2
+
+- 修复：系统框选截图命令启动失败又没有错误输出时，显示失败原因，不再误报为“已取消”。
+- 修复：不透明遮挡与之后添加的马赛克重叠时，点击和指针命中遵循最终绘制顺序，不会选中被遮住的一层。
+- 修复：文字标注靠近屏幕边缘时，输入框和提交后的文字都保持在可见区域。
+- 可靠性：显示器缓存同时核对显示器身份，避免数量相同但换过屏幕后仍用旧列表；屏幕抓取 20 秒没有回应就结束并恢复窗口，不再等待 30 分钟总超时。
+- 无障碍：工具按钮提供选中/禁用状态和焦点环，画布朗读选区尺寸，临时提示通过 VoiceOver 公告；选窗口和整屏可只用键盘完成；支持系统“增强对比度”。
+- 页面：修复插件重载后快捷键轮询失效、旧轮询可能串入新会话的问题；打开系统设置或“在访达中显示”失败时会显示原因；截图进行中不能重复点击；补充高对比度和强制颜色样式。
+
 ### 1.2.1
 
 - 修复：启用插件时，DeepSeek Harness 桌面端更新会报 “desktop update: task inspection timed out”。快捷键和截图结果的长轮询从每次最长 25 秒缩短为 5 秒，低于桌面端安装更新前等待请求结束的 10 秒上限。
@@ -165,7 +184,7 @@ mkdir -p /tmp/selftest-en && /tmp/dsh-screenshot-editor --selftest /tmp/selftest
 
 A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin that takes a screenshot from the composer, lets you annotate it, and adds it to the draft.
 
-**Features:** a scissors button in the composer toolbar, plus an optional global hotkey. Select a region, or click a window to capture it. The editor has rectangle, ellipse, arrow, pen, redaction (pixelate with a brush or a box, or a solid cover), text and numbered markers. Use the solid cover for passwords and keys: pixelation can sometimes be reversed. Placed annotations can be selected again and edited. Undo and redo are supported. Finish with Add (into the message you are writing; you still send it yourself), copy or save; a saved file can be shown in Finder. With annotations placed, reselecting takes two right-clicks.
+**Features:** a scissors button in the composer toolbar, plus an optional global hotkey. Select a region, or click a window to capture it. The editor has rectangle, ellipse, arrow, pen, redaction (pixelate with a brush or a box, or a solid cover), text and numbered markers. Use the solid cover for passwords and keys: pixelation can sometimes be reversed. Placed annotations can be selected again and edited. Hit testing follows the final drawing order, so a cover added before a later mosaic stays the clickable top layer. Undo and redo are supported. Finish with Add (into the message you are writing; you still send it yourself), copy or save; a saved file can be shown in Finder. With annotations placed, reselecting takes two right-clicks. Text fields near a screen edge move into view, and the text is committed there. For keyboard-only selection, the arrow keys move the magnifier pointer and Return or Space selects the window under it, or the whole display when there is no window. Toolbar buttons and the canvas work with VoiceOver, including selected/disabled states and the selection size; the editor honors Increase Contrast. Page controls use the DeepSeek Harness theme and support reduced motion, increased contrast and forced colors.
 
 **Requirements:** macOS, the DeepSeek Harness desktop app (tested with 0.2.2-rc.5), the Xcode Command Line Tools (`xcode-select --install`), and Screen Recording permission for DeepSeek Harness.
 
@@ -176,6 +195,8 @@ A [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) plugin tha
 **Privacy:** screenshots stay on your computer until you send the message. The plugin only talks to the local DeepSeek Harness Host and contacts no external server.
 
 **Security:** redaction is not the same as removing content. Pixelation is a downscale-and-upscale, and its grid can be recovered, so short text such as a password or a token may be reversible; use the **solid cover** in the redaction tool for anything secret, because it paints an opaque block. Solid covers are always drawn last, so a mosaic added over one later cannot bring the covered text back. The compiled editor lives in `~/Library/Caches/dsh-screenshot/` with mode `0700` and is only reused when the file belongs to your account and nobody else can write it. Neither the editor nor the compiler and system tools inherit DeepSeek Harness's environment variables. The image is dropped from memory once the composer receives it, and a capture ends after 30 minutes at most. A hung editor is restarted instead of leaving a screen-covering overlay behind, and a crash shows the hidden window again. Saving to Downloads never overwrites or writes through a link, and Show in Finder only accepts a file this plugin just saved. Copy puts the image on the system clipboard, where clipboard managers and Universal Clipboard can see it.
+
+**1.2.2:** fixes error reporting when the system capture helper cannot start, keeps hit testing consistent with covers painted above later mosaics, and keeps edge-placed text visible. Display caching checks identities as well as count, and a screen capture that never answers times out after 20 s instead of 30 minutes. Adds VoiceOver state and announcements, visible focus rings, keyboard-only window/full-screen selection, Increase Contrast support, and themed high-contrast/forced-colors styles. Fixes hotkey polling across plugin reloads, stale poll isolation, repeat clicks during capture, and missing failure feedback for opening settings or Finder.
 
 **1.2.1:** fixes DeepSeek Harness desktop updates failing with "desktop update: task inspection timed out" while the plugin is on. Hotkey and capture-result polls now wait at most 5 s instead of 25 s, below the 10 s Desktop allows open requests to finish before it installs an update.
 

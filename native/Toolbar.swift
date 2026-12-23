@@ -3,14 +3,18 @@ import AppKit
 
 /// Fills and inks of the dark toolbar; one place, so every control matches.
 enum Ink {
-  static let panel = NSColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 0.97)
-  static let panelEdge = NSColor(white: 1, alpha: 0.11)
+  private static var highContrast: Bool { NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
+  static var panel: NSColor {
+    highContrast ? NSColor(srgbRed: 0.06, green: 0.06, blue: 0.07, alpha: 1)
+      : NSColor(srgbRed: 0.12, green: 0.12, blue: 0.13, alpha: 0.97)
+  }
+  static var panelEdge: NSColor { NSColor(white: 1, alpha: highContrast ? 0.42 : 0.11) }
   static let hover = NSColor(white: 1, alpha: 0.08)
   static let pressed = NSColor(white: 1, alpha: 0.14)
   static let chosen = NSColor(white: 1, alpha: 0.17)
   static let glyph = NSColor(white: 1, alpha: 0.92)
-  static let glyphOff = NSColor(white: 1, alpha: 0.3)
-  static let label = NSColor(white: 0.07, alpha: 0.86)
+  static var glyphOff: NSColor { NSColor(white: 1, alpha: highContrast ? 0.5 : 0.3) }
+  static var label: NSColor { NSColor(white: 0.07, alpha: highContrast ? 0.96 : 0.86) }
 }
 
 class ToolButton: NSButton {
@@ -21,9 +25,20 @@ class ToolButton: NSButton {
   let tip: String
   /// The shortcut shown beside the tip, dimmer.
   let keys: String?
-  var active = false { didSet { needsDisplay = true } }
+  var active = false {
+    didSet {
+      needsDisplay = true
+      if active != oldValue { setAccessibilityValue(active ? tr("已选择", "Selected") : nil) }
+    }
+  }
   /// Dimmed and inert; VoiceOver hears it as unavailable too.
-  var enabledLook = true { didSet { needsDisplay = true; setAccessibilityEnabled(enabledLook) } }
+  var enabledLook = true {
+    didSet {
+      needsDisplay = true
+      isEnabled = enabledLook
+      setAccessibilityEnabled(enabledLook)
+    }
+  }
   var hovered = false { didSet { if hovered != oldValue { needsDisplay = true } } }
   /// The fill of the chosen state: the accent for tools, a light fill for options.
   var activeFill = Ink.chosen
@@ -36,6 +51,10 @@ class ToolButton: NSButton {
     super.init(frame: CGRect(x: 0, y: 0, width: width, height: 30))
     title = ""
     isBordered = false
+    // Custom-drawn buttons must be present in the accessibility tree themselves; the
+    // empty title and custom cell would otherwise leave VoiceOver without a named control.
+    setAccessibilityElement(true)
+    focusRingType = .exterior
     setAccessibilityLabel(keys.map { "\(tip) (\($0))" } ?? tip)
     target = self
     action = #selector(pressed)

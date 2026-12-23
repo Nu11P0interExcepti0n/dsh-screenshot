@@ -179,7 +179,8 @@ func hits(_ item: Annotation, _ p: CGPoint, slop: CGFloat = 5) -> Bool {
 
 /// Index of the topmost annotation under `p`, or nil.
 func topAnnotation(at p: CGPoint, in items: [Annotation]) -> Int? {
-  items.indices.reversed().first { hits(items[$0], p) }
+  // Solid covers are painted last, so they also receive clicks first.
+  paintOrderIndices(items).reversed().first { hits(items[$0], p) }
 }
 
 func translated(_ item: Annotation, dx: CGFloat, dy: CGFloat) -> Annotation {
@@ -205,8 +206,13 @@ func endpointHandles(_ item: Annotation) -> [CGPoint]? {
  * Annotations in drawing order: solid covers last. A pixelated mosaic is drawn from the original
  * pixels, so one placed over a cover later would bring the covered text back as a recoverable mosaic.
  */
+func paintOrderIndices(_ annotations: [Annotation]) -> [Int] {
+  annotations.indices.filter { !(annotations[$0].tool == .mosaic && annotations[$0].solid) }
+    + annotations.indices.filter { annotations[$0].tool == .mosaic && annotations[$0].solid }
+}
+
 func paintOrder(_ annotations: [Annotation]) -> [Annotation] {
-  annotations.filter { !($0.tool == .mosaic && $0.solid) } + annotations.filter { $0.tool == .mosaic && $0.solid }
+  paintOrderIndices(annotations).map { annotations[$0] }
 }
 
 /// The selected region with annotations, at the display's full pixel resolution.

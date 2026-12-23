@@ -57,6 +57,17 @@ const NO_STORE = { 'cache-control': 'no-store' }
 const json = (status, body) => Response.json(body, { status, headers: NO_STORE })
 const empty = status => new Response(null, { status, headers: NO_STORE })
 
+/** The result of the system `screencapture` helper, including a launch failure with no stderr. */
+export function fallbackCaptureOutcome(bytes, result) {
+  if (bytes !== undefined && bytes.byteLength > 0) return { state: 'image', bytes, fallback: true }
+  if (result.error !== null) {
+    const message = result.stderr || (result.error instanceof Error ? result.error.message : String(result.error))
+    return { state: 'failed', message }
+  }
+  if (result.stderr !== '') return { state: 'failed', message: result.stderr }
+  return { state: 'cancelled' }
+}
+
 /** Resolve after `ms`, or earlier when `signal` aborts or `wake` is called. */
 function waitFor(ms, signal, waiters) {
   return new Promise((resolve) => {
@@ -140,9 +151,7 @@ export function apply(ctx, config) {
       signal.throwIfAborted()
       let bytes
       try { bytes = await readFile(file) } catch (error) { if (error?.code !== 'ENOENT') throw error }
-      if (bytes !== undefined && bytes.byteLength > 0) finishJob(target, { state: 'image', bytes, fallback: true })
-      else if (result.stderr !== '') finishJob(target, { state: 'failed', message: result.stderr })
-      else finishJob(target, { state: 'cancelled' })
+      finishJob(target, fallbackCaptureOutcome(bytes, result))
     } finally {
       if (directory !== undefined) await rm(directory, { recursive: true, force: true }).catch(() => {})
     }

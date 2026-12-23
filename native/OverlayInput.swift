@@ -238,10 +238,16 @@ extension OverlayView {
   }
 
   func openTextField(at g: CGPoint, text: String, color: NSColor, fontSize: CGFloat) {
-    textAnchor = g
     let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
     let height = ceil(font.ascender - font.descender + font.leading) + 4
-    let field = NSTextField(frame: CGRect(x: g.x - origin.x - 2, y: g.y - origin.y - height + 2, width: 160, height: height))
+    let width = min(160, max(60, bounds.width - 8))
+    let margin: CGFloat = 4
+    let x = min(max(margin, g.x - origin.x - 2), max(margin, bounds.width - width - margin))
+    let y = min(max(margin, g.y - origin.y - height + 2), max(margin, bounds.height - height - margin))
+    let field = NSTextField(frame: CGRect(x: x, y: y, width: width, height: height))
+    // The annotation keeps the field's top-left as its anchor when the field had to move
+    // away from a screen edge, so committing does not put the text off-screen again.
+    textAnchor = CGPoint(x: origin.x + x + 2, y: origin.y + y + height - 2)
     field.font = font
     field.textColor = color
     field.stringValue = text
@@ -260,8 +266,10 @@ extension OverlayView {
   func fitTextField() {
     guard let field = textField, let font = field.font else { return }
     let text = field.stringValue.isEmpty ? (field.placeholderString ?? "") : field.stringValue
-    let width = ceil((text as NSString).size(withAttributes: [.font: font]).width) + 16
-    field.frame.size.width = max(60, min(width, bounds.width - field.frame.minX - 8))
+    let wanted = ceil((text as NSString).size(withAttributes: [.font: font]).width) + 16
+    let available = max(1, bounds.width - field.frame.minX - 8)
+    let minimum = min(60, available)
+    field.frame.size.width = min(max(minimum, wanted), available)
   }
 
   func controlTextDidChange(_ obj: Notification) { fitTextField() }
@@ -325,7 +333,11 @@ extension OverlayView {
       if selected != nil { selected = nil; rebuildOptions(); layoutToolbar(); needsDisplay = true; return }
       if phase == .editing && tool != nil { select(tool: nil); return }
       finish("cancel"); return
-    case 36, 76: complete("send"); return // Return, Enter
+    case 36, 76:
+      if phase == .selecting { selectHoveredOrDisplay() } else { complete("send") }
+      return
+    case 49 where phase == .selecting: // Space
+      selectHoveredOrDisplay(); return
     case 51, 117: if selected != nil { deleteSelected() }; return // Delete, Forward delete
     case 123, 124, 125, 126: nudge(event.keyCode, step: shift ? 10 : 1, resize: flags.contains(.option)); return
     default: break
@@ -363,6 +375,8 @@ extension OverlayView {
     if phase == .selecting {
       // Before a selection exists, arrows move the magnifier's pointer by whole points.
       pointer = CGPoint(x: pointer.x + dx, y: pointer.y + dy)
+      // Keep the window highlight under the keyboard-moved pointer, not the old mouse location.
+      updateHover()
       needsDisplay = true
       return
     }

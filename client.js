@@ -26,6 +26,8 @@ window.__ModuleLoader__.load({
       copied: '截图已复制到剪贴板。',
       saved: '截图已保存到“下载”文件夹。',
       reveal: '在访达中显示',
+      revealFailed: '无法在访达中显示：{message}',
+      settingsFailed: '无法打开系统设置：{message}',
       idle: '截图 10 分钟没有操作，已自动关闭。',
       lost: '截图结果已失效，请重新截图。',
       tooltipHiding: '截图时隐藏本窗口（按住 Shift 点击则保留）',
@@ -64,6 +66,8 @@ window.__ModuleLoader__.load({
       copied: 'Screenshot copied to the clipboard.',
       saved: 'Screenshot saved to Downloads.',
       reveal: 'Show in Finder',
+      revealFailed: 'Could not show the file in Finder: {message}',
+      settingsFailed: 'Could not open System Settings: {message}',
       idle: 'The screenshot closed after 10 idle minutes.',
       lost: 'The screenshot result expired. Take it again.',
       tooltipHiding: 'This window hides while you select (Shift-click keeps it)',
@@ -90,6 +94,7 @@ window.__ModuleLoader__.load({
 .dsh-shot-btn:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}
 .dsh-shot-btn[aria-busy=true]{color:var(--dsw-alias-label-primary);cursor:progress}
 .dsh-shot-btn:disabled{color:var(--dsw-alias-label-dimmed,var(--dsw-alias-label-tertiary));cursor:default}
+.dsh-shot-btn[aria-busy=true]:disabled{color:var(--dsw-alias-label-primary);cursor:progress}
 .dsh-shot-btn:focus-visible,.dsh-shot-action:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
 @media (hover:hover){.dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}
 /* One chip like the access-mode and preset chips beside it: 28px, 12px leading inset, the
@@ -142,6 +147,8 @@ window.__ModuleLoader__.load({
 :where(html[data-platform=darwin]) .dsh-shot-tip,:where(html[data-platform=darwin]) .dsh-shot-notice,:where(html[data-platform=darwin]) .dsh-shot-menu{-webkit-app-region:no-drag}
 @keyframes dsh-shot-in{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.dsh-shot-spin,.dsh-shot-tip,.dsh-shot-notice,.dsh-shot-menu{animation:none}.dsh-shot-btn,.dsh-shot-caret svg{transition:none}}
+@media (prefers-contrast:more){.dsh-shot-menu,.dsh-shot-notice,.dsh-shot-tip{outline:1px solid var(--dsw-alias-border-l1)}.dsh-shot-item:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}.dsh-shot-kbd{box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l2)}}
+@media (forced-colors:active){.dsh-shot-menu,.dsh-shot-notice,.dsh-shot-tip{border:1px solid ButtonText}.dsh-shot-btn:focus-visible,.dsh-shot-action:focus-visible,.dsh-shot-item:focus-visible{outline-color:Highlight}}
 `
 
     /** The Host captures its own screen, so only a page running on that machine offers the button. */
@@ -163,36 +170,54 @@ window.__ModuleLoader__.load({
       pending: false,
       attempts: 0,
       timer: undefined,
+      generation: 0,
       load() {
         if (support.value !== undefined || support.pending) return
         if (!pageOnHostMachine()) { support.set({ supported: false }); return }
+        const generation = support.generation
         support.pending = true
         fetch(`${ROUTE}/status`, { cache: 'no-store' })
           .then(response => response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`)))
           .then((value) => {
+            if (generation !== support.generation) return
             support.pending = false
             support.set(value)
             if (value?.supported === true) hotkeys.start()
             // While the editor compiles, check again so the tooltip switches from the fallback hint.
             if (value?.editor === 'building' && support.attempts < 60) {
               support.attempts += 1
-              support.timer = setTimeout(() => { support.timer = undefined; support.value = undefined; support.load() }, 3000)
+              support.timer = setTimeout(() => {
+                if (generation !== support.generation) return
+                support.timer = undefined
+                support.value = undefined
+                support.load()
+              }, 3000)
             }
           }, () => {
+            if (generation !== support.generation) return
             // The Host route can register after the Client half; try again instead of hiding the button for good.
             support.pending = false
             support.attempts += 1
             if (support.attempts > 20) return
-            support.timer = setTimeout(() => { support.timer = undefined; support.load() }, Math.min(1000 * support.attempts, 10_000))
+            support.timer = setTimeout(() => {
+              if (generation !== support.generation) return
+              support.timer = undefined
+              support.load()
+            }, Math.min(1000 * support.attempts, 10_000))
           })
       },
       set(value) { support.value = value; for (const listener of support.listeners) listener() },
       subscribe(listener) { support.listeners.add(listener); return () => { support.listeners.delete(listener) } },
       snapshot() { return support.value },
       dispose() {
+        support.generation += 1
         if (support.timer !== undefined) clearTimeout(support.timer)
         support.timer = undefined
-        hotkeys.stopped = true
+        support.pending = false
+        support.attempts = 0
+        support.value = undefined
+        for (const listener of support.listeners) listener()
+        hotkeys.stop()
       },
     }
 
@@ -229,6 +254,7 @@ window.__ModuleLoader__.load({
       seq: undefined,
       polling: false,
       stopped: false,
+      generation: 0,
       takers: [],
       notify() { for (const listener of hotkeys.listeners) listener() },
       subscribe(listener) { hotkeys.listeners.add(listener); return () => { hotkeys.listeners.delete(listener) } },
@@ -267,27 +293,49 @@ window.__ModuleLoader__.load({
       },
       /** Called once the Host answers status: re-send the saved choice and start listening. */
       start() {
+        // A disposed page module can be applied again without reloading the window.
+        if (hotkeys.stopped) {
+          hotkeys.stopped = false
+          hotkeys.generation += 1
+          hotkeys.polling = false
+          hotkeys.sent = false
+          hotkeys.seq = undefined
+          hotkeys.instance = undefined
+        }
         if (!hotkeys.sent) { hotkeys.sent = true; void hotkeys.apply(hotkeys.choice) }
-        if (!hotkeys.polling) { hotkeys.polling = true; void hotkeys.poll() }
+        if (!hotkeys.polling) {
+          hotkeys.polling = true
+          void hotkeys.poll(hotkeys.generation)
+        }
       },
-      async poll() {
+      /** Invalidate an in-flight poll, so a later start cannot leave two listeners behind. */
+      stop() {
+        hotkeys.stopped = true
+        hotkeys.generation += 1
+        hotkeys.polling = false
+        hotkeys.sent = false
+        hotkeys.seq = undefined
+        hotkeys.instance = undefined
+        hotkeys.takers = []
+      },
+      async poll(generation) {
         let failures = 0
-        while (!hotkeys.stopped) {
+        while (!hotkeys.stopped && generation === hotkeys.generation) {
           try {
             const after = hotkeys.seq === undefined ? -1 : hotkeys.seq
             const response = await fetch(`${ROUTE}/events?after=${String(after)}`, { cache: 'no-store' })
             if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
             const { seq, hotkey: hostKey, instance } = await response.json()
+            if (generation !== hotkeys.generation) return
             // A restarted Host starts over at 0 with no hotkey: take its counter and re-send the choice.
             const restarted = typeof instance === 'string' && hotkeys.instance !== undefined && instance !== hotkeys.instance
             if (typeof instance === 'string') hotkeys.instance = instance
             if (restarted || (hotkeys.seq !== undefined && seq < hotkeys.seq)) hotkeys.seq = undefined
             if (hotkeys.seq !== undefined && seq > hotkeys.seq) {
               // Every open page hears the press and the Host gives it to the first claim;
-              // a page in a background tab waits a little so a visible page wins.
+              // each background page waits a little so a visible page wins.
               const taker = hotkeys.takers[0]
-              const delay = document.visibilityState === 'visible' ? 0 : 400
-              if (taker !== undefined) setTimeout(() => { taker(seq) }, delay)
+              if (taker !== undefined) taker(seq)
             }
             hotkeys.seq = seq
             failures = 0
@@ -301,10 +349,12 @@ window.__ModuleLoader__.load({
               else hotkeys.adopt(hostKey)
             }
           } catch {
+            if (generation !== hotkeys.generation) return
             failures += 1
             await new Promise(resolve => setTimeout(resolve, Math.min(2000 * failures, 30_000)))
           }
         }
+        if (generation === hotkeys.generation) hotkeys.polling = false
       },
       /** The most recently registered (focused) taker gets presses. */
       take(handler) {
@@ -618,9 +668,19 @@ window.__ModuleLoader__.load({
       }, [claimPasteRoute, show, t])
 
       const openSettings = useCallback(() => {
-        closeNotice()
-        fetch(`${ROUTE}/permission`, { method: 'POST', cache: 'no-store' }).catch(() => {})
-      }, [closeNotice])
+        void (async () => {
+          try {
+            const response = await fetch(`${ROUTE}/permission`, { method: 'POST', cache: 'no-store' })
+            if (!response.ok) {
+              const body = await response.json().catch(() => ({}))
+              throw new Error(typeof body.message === 'string' ? body.message : `HTTP ${String(response.status)}`)
+            }
+            closeNotice()
+          } catch (error) {
+            show({ level: 'error', text: t('settingsFailed', { message: error instanceof Error ? error.message : String(error) }), action: 'settings' })
+          }
+        })()
+      }, [closeNotice, show, t])
 
       /** Show the outcome of a non-image job state. */
       const report = useCallback((body, status) => {
@@ -641,7 +701,7 @@ window.__ModuleLoader__.load({
       }, [show, t])
 
       const capture = useCallback(async (event) => {
-        if (capturing || disabled) return
+        if (!mounted.current || capturing || disabled) return
         // Shift-click keeps the window for this one capture; a hotkey press never hides it,
         // because the user is in another app and this window is not in the way.
         const hide = hides && !event.shiftKey && event.type !== 'hotkey'
@@ -696,14 +756,27 @@ window.__ModuleLoader__.load({
       const ready = status?.supported === true && !uploadDenied
       useEffect(() => {
         if (!ready) return
-        const taker = (press) => { void captureRef.current({ type: 'hotkey', shiftKey: false, press }) }
+        let delayed
+        const taker = (press) => {
+          if (delayed !== undefined) clearTimeout(delayed)
+          const fire = () => {
+            delayed = undefined
+            if (mounted.current) void captureRef.current({ type: 'hotkey', shiftKey: false, press })
+          }
+          if (document.visibilityState === 'visible') fire()
+          else delayed = setTimeout(fire, 400)
+        }
         const release = hotkeys.take(taker)
         // Join at the back so an already focused composer keeps the hotkey.
         hotkeys.takers = [...hotkeys.takers.filter(h => h !== taker), taker]
         const card = buttonRef.current?.closest('[data-composer-card]')
         const onFocus = () => { hotkeys.take(taker) }
         card?.addEventListener('focusin', onFocus)
-        return () => { card?.removeEventListener('focusin', onFocus); release() }
+        return () => {
+          if (delayed !== undefined) clearTimeout(delayed)
+          card?.removeEventListener('focusin', onFocus)
+          release()
+        }
       }, [ready])
 
       if (!ready) return null
@@ -741,8 +814,19 @@ window.__ModuleLoader__.load({
       if (notice?.action === 'reveal') {
         action = h('button', {
           ref: primaryRef, type: 'button', className: 'dsh-shot-action', onClick: () => {
+            const path = notice.path
             closeNotice()
-            fetch(`${ROUTE}/reveal`, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: notice.path }) }).catch(() => {})
+            void (async () => {
+              try {
+                const response = await fetch(`${ROUTE}/reveal`, {
+                  method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ path }),
+                })
+                if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
+              } catch (error) {
+                show({ level: 'error', text: t('revealFailed', { message: error instanceof Error ? error.message : String(error) }) })
+              }
+            })()
           },
         }, t('reveal'))
       } else if (notice?.action === 'settings') {
@@ -770,7 +854,7 @@ window.__ModuleLoader__.load({
             'aria-label': label,
             'aria-describedby': descriptionId,
             'aria-busy': capturing,
-            disabled,
+            disabled: disabled || capturing,
             onMouseDown: keepFocus,
             onClick: capture,
             onMouseEnter: () => { setHover(true) },

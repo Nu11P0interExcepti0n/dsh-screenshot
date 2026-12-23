@@ -110,6 +110,10 @@ func runSelfTest(directory: String) {
   check(topAnnotation(at: CGPoint(x: 115, y: 402), in: items) == 6, "hit text")
   check(topAnnotation(at: CGPoint(x: 255, y: 183), in: items) == 5, "hit mosaic brush")
   check(topAnnotation(at: CGPoint(x: 345, y: 183), in: items) == 9, "hit solid cover")
+  // Covers paint above later mosaics, so a click on the visible cover must not select the mosaic.
+  var laterMosaic = Annotation(tool: .mosaic, a: CGPoint(x: 300, y: 160), b: CGPoint(x: 400, y: 205), color: palette[0], width: 26)
+  laterMosaic.brush = false
+  check(topAnnotation(at: CGPoint(x: 345, y: 183), in: items + [laterMosaic]) == 9, "solid cover wins hit order")
 
   // The solid cover is opaque in the export: its center holds the cover color, not the white below.
   let coverHex = pixelHex(export, at: CGPoint(x: 345 - view.selection.minX, y: 183 - view.selection.minY),
@@ -180,6 +184,36 @@ func runSelfTest(directory: String) {
 
   let pixel = pixelHex(image, at: CGPoint(x: 10, y: 390), scale: 2, viewHeight: CGFloat(side))
   check(pixel == "#FFFFFF", "pixel color \(pixel ?? "nil")")
+
+  // Text started at the bottom-right is moved onto the canvas, and committing keeps it there.
+  view.openTextField(at: CGPoint(x: 635, y: 5), text: "Edge", color: palette[0], fontSize: 20)
+  if let field = view.textField {
+    check(view.bounds.contains(field.frame), "text field stays on screen")
+  }
+  view.commitText()
+  if let last = view.annotations.last, last.tool == .text {
+    check(view.bounds.contains(textRect(last)), "text anchor stays on screen")
+  } else {
+    check(false, "text anchor stays on screen")
+  }
+
+  let toggle = ToolButton(tip: "Test", keys: "T")
+  check(toggle.isAccessibilityElement(), "tool button is an accessibility element")
+  check(toggle.accessibilityLabel() == "Test (T)", "tool button accessibility label")
+  toggle.active = true
+  check(toggle.accessibilityValue() as? String == tr("已选择", "Selected"), "toggle accessibility value")
+  toggle.enabledLook = false
+  check(!toggle.isEnabled, "disabled button is inert")
+
+  // Keyboard-only selection: Return picks the window under the pointer.
+  let hoveredWindow = CGRect(x: 10, y: 20, width: 100, height: 120)
+  let keyboardView = OverlayView(frozen: frozen, windows: [hoveredWindow])
+  check(keyboardView.isAccessibilityElement(), "canvas is an accessibility element")
+  check(keyboardView.accessibilityRole() == .group, "canvas accessibility role")
+  keyboardView.pointer = CGPoint(x: 50, y: 60)
+  keyboardView.selectHoveredOrDisplay()
+  check(keyboardView.phase == .editing && keyboardView.selection == hoveredWindow, "keyboard selects hovered window")
+  check(keyboardView.accessibilityValue() as? String == tr("已选区域 200×240 像素", "Selected region 200 by 240 pixels"), "canvas selection size")
 
   let hotkey = GlobalHotkey()
   check(!hotkey.register(key: "A", modifiers: []).ok, "plain letter refused")
