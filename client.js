@@ -109,28 +109,29 @@ window.__ModuleLoader__.load({
 .dsh-shot-btn.dsh-shot-caret[aria-expanded=true] svg{transform:rotate(180deg)}
 .dsh-shot-split[data-busy] .dsh-shot-btn{background:var(--dsw-alias-interactive-bg-hover)}
 @media (hover:hover){.dsh-shot-split[data-split]:hover:not(:has(:disabled)) .dsh-shot-btn{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.dsh-shot-split[data-split]:hover:not(:has(:disabled)) .dsh-shot-caret{color:var(--dsw-alias-label-secondary)}.dsh-shot-split[data-split] .dsh-shot-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-active)}}
-.dsh-shot-menu{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;min-width:min(200px,calc(100vw - 24px));max-width:min(320px,calc(100vw - 24px));padding:4px;border-radius:var(--dsw-radius-lg);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-overlay));backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);transform:translateY(-100%);animation:dsh-shot-in .12s ease-out}
+.dsh-shot-menu{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;min-width:min(200px,calc(100vw - 24px));max-width:min(320px,calc(100vw - 24px));padding:4px;border-radius:var(--dsw-radius-lg);background:var(--dsw-menu-surface-fill,var(--dsw-alias-bg-overlay));backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);overflow-y:auto;overscroll-behavior:contain;animation:dsh-shot-in .12s ease-out}
 .dsh-shot-item{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:6px 8px;border:none;border-radius:var(--dsw-radius-md);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;text-align:left;cursor:pointer}
 @media (hover:hover){.dsh-shot-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}
 .dsh-shot-item:focus-visible{background:var(--dsw-alias-interactive-bg-hover);outline:none}
 .dsh-shot-item-icon{display:inline-flex;flex:none;align-items:center;justify-content:center;width:14px;height:14px;color:var(--dsw-alias-menu-icon,var(--dsw-alias-label-secondary))}
 .dsh-shot-item-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dsh-shot-check{display:inline-flex;flex:none;width:14px;height:14px;margin-inline-start:6px;color:var(--dsw-alias-label-primary)}
-.dsh-shot-group{padding:4px 7px 2px;font-size:11px;line-height:16px;font-weight:500;color:var(--dsw-alias-label-tertiary)}
+.dsh-shot-group{padding:4px 7px 2px;font-size:11px;line-height:16px;font-weight:500;color:color-mix(in srgb,var(--dsw-alias-label-secondary) 82%,var(--dsw-alias-label-primary))}
 .dsh-shot-sep{height:.5px;margin:3px 8px;background:var(--dsw-alias-border-l2)}
 .dsh-shot-keys{display:inline-flex;flex:none;align-items:center;gap:3px;margin-inline-start:12px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-caption);white-space:nowrap}
-.dsh-shot-warn{display:flex;align-items:flex-start;gap:6px;margin:4px 4px 2px;padding:6px 8px;border-radius:var(--dsw-radius-md);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary);max-width:280px}
+.dsh-shot-warn{display:flex;align-items:flex-start;gap:6px;margin:4px 4px 2px;padding:6px 8px;border-radius:var(--dsw-radius-md);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 10%,transparent);font-size:12px;line-height:18px;color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 82%,var(--dsw-alias-label-primary));max-width:280px}
 .dsh-shot-warn svg{flex:none;margin-top:2px}
 .dsh-shot-spin{animation:dsh-shot-spin .9s linear infinite;transform-origin:50% 50%}
 @keyframes dsh-shot-spin{to{transform:rotate(360deg)}}
-.dsh-shot-tip{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:max-content;max-width:min(320px,calc(100vw - 24px));padding:3px 7px 4px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-tooltip-bg);color:var(--dsw-alias-tooltip-label);font-size:13px;line-height:20px;pointer-events:none;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
+.dsh-shot-tip{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:2px;width:max-content;max-width:min(320px,calc(100vw - 24px));padding:3px 7px 4px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-tooltip-bg);color:var(--dsw-alias-tooltip-label);font-size:13px;line-height:20px;pointer-events:none;overflow-y:auto;overscroll-behavior:contain;animation:dsh-shot-in .15s ease-in-out}
 .dsh-shot-tip-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .dsh-shot-tip small{display:block;font-size:11px;line-height:16px;opacity:.72}
 .dsh-shot-tip .dsh-shot-keys{margin:0;color:inherit;gap:2px}
 .dsh-shot-kbd{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 3px;border-radius:4px;background:var(--dsw-alias-tooltip-key-bg);font:inherit;font-size:11px;line-height:14px}
 .dsh-shot-item-label .dsh-shot-keys{margin:0;gap:3px;color:var(--dsw-alias-label-primary)}
 .dsh-shot-menu .dsh-shot-kbd{min-width:20px;height:20px;padding:0 5px;border-radius:5px;background:var(--dsw-alias-interactive-bg-hover);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);font-size:12px;line-height:18px}
-.dsh-shot-notice{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;width:max-content;max-width:min(360px,calc(100vw - 24px));padding:12px 14px;border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:13px;line-height:20px;transform:translateY(-100%);animation:dsh-shot-in .15s ease-in-out}
+.dsh-shot-notice{position:fixed;z-index:1100;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;width:max-content;max-width:min(360px,calc(100vw - 24px));padding:12px 14px;border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);font-size:13px;line-height:20px;overflow-y:auto;overscroll-behavior:contain;animation:dsh-shot-in .15s ease-in-out}
+.dsh-shot-menu>*,.dsh-shot-notice>*,.dsh-shot-tip>*{flex-shrink:0}
 .dsh-shot-notice-body{display:flex;align-items:flex-start;gap:8px}
 .dsh-shot-notice-icon{display:inline-flex;flex:none;margin-top:2px;color:var(--dsw-alias-label-secondary)}
 .dsh-shot-notice[data-level=success] .dsh-shot-notice-icon{color:var(--dsw-alias-state-success-primary)}
@@ -474,7 +475,49 @@ window.__ModuleLoader__.load({
         hotkeyParts(choice).map((part, i) => h('kbd', { key: i, className: 'dsh-shot-kbd' }, part)))
     }
 
-    /** A fixed element above `anchor`, portaled to the body and kept inside the viewport. */
+    /**
+     * Place a fixed-size floating box next to its anchor. Prefer the space above,
+     * like the composer's other popovers, but use whichever side fits (or has more
+     * room) and never let the box cross the viewport's 12px safe inset.
+     */
+    function floatingPosition({ anchor, width, height, viewportWidth, viewportHeight, align }) {
+      const margin = 12
+      const gap = 8
+      const maxEdge = Math.max(margin, viewportHeight - margin)
+      const anchorTop = Math.min(Math.max(anchor.top, margin), maxEdge)
+      const anchorBottom = Math.min(Math.max(anchor.bottom, anchorTop), maxEdge)
+      const above = Math.max(0, anchorTop - margin - gap)
+      const below = Math.max(0, viewportHeight - margin - anchorBottom - gap)
+      const wantedHeight = Math.min(height, Math.max(0, viewportHeight - margin * 2))
+      const side = above >= wantedHeight || above >= below ? 'above' : 'below'
+      const maxHeight = Math.max(0, Math.floor(side === 'above' ? above : below))
+      const shownHeight = Math.min(height, maxHeight)
+      const wantedTop = side === 'above' ? anchorTop - gap - shownHeight : anchorBottom + gap
+      const maxTop = Math.max(margin, viewportHeight - margin - shownHeight)
+      const top = Math.min(Math.max(wantedTop, margin), maxTop)
+      const wantedLeft = align === 'center' ? anchor.left + anchor.width / 2 - width / 2 : anchor.left - 4
+      const maxLeft = Math.max(margin, viewportWidth - margin - width)
+      const left = Math.min(Math.max(wantedLeft, margin), maxLeft)
+      return { left, top, maxHeight, side }
+    }
+
+    /** Focus a control in a fixed popover without scrolling the page behind it. */
+    function focusFloatingControl(node) {
+      if (!node) return
+      const focus = () => {
+        if (!node.isConnected || getComputedStyle(node).visibility === 'hidden') return
+        node.focus({ preventScroll: true })
+        // The popover may be height-limited, so keyboard focus must also bring the
+        // control into view inside its own scroll container.
+        node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      }
+      // Floating renders its first pass hidden while it measures. Parent effects
+      // can run before that pass has made the popover visible, so retry next task.
+      if (getComputedStyle(node).visibility === 'hidden') setTimeout(focus, 0)
+      else focus()
+    }
+
+    /** A fixed element next to `anchor`, portaled to the body and kept inside the viewport. */
     function Floating({ anchor, align, nodeRef, className, children, ...rest }) {
       const ownRef = useRef(null)
       const ref = nodeRef ?? ownRef
@@ -485,20 +528,45 @@ window.__ModuleLoader__.load({
           const node = ref.current
           if (target === null || node === null) return
           const r = target.getBoundingClientRect()
-          const width = node.offsetWidth
-          const wanted = align === 'center' ? r.left + r.width / 2 - width / 2 : r.left - 4
-          const left = Math.max(12, Math.min(wanted, window.innerWidth - 12 - width))
-          setPos(prev => prev !== null && prev.left === left && prev.top === r.top - 8 ? prev : { left, top: r.top - 8 })
+          const next = floatingPosition({
+            anchor: r,
+            width: node.offsetWidth,
+            // scrollHeight keeps the natural content height after maxHeight constrains the box.
+            height: Math.max(node.offsetHeight, node.scrollHeight),
+            viewportWidth: window.innerWidth,
+            viewportHeight: window.innerHeight,
+            align,
+          })
+          setPos(prev => prev !== null && prev.left === next.left && prev.top === next.top
+            && prev.maxHeight === next.maxHeight && prev.side === next.side ? prev : next)
         }
         place()
         window.addEventListener('resize', place)
         window.addEventListener('scroll', place, true)
+        // A notice can grow after it opens (long errors, font loading), and a menu can
+        // gain a warning. Re-measure when either the popup or its anchor changes size.
+        const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+        const node = ref.current
+        if (resizeObserver !== null && node !== null) {
+          resizeObserver.observe(node)
+          if (anchor.current !== null) resizeObserver.observe(anchor.current)
+        }
+        // Text/child updates can change scroll height before a resize frame arrives.
+        // The mutation pass also covers renderers where ResizeObserver is throttled.
+        const mutationObserver = typeof MutationObserver === 'function' ? new MutationObserver(place) : null
+        if (mutationObserver !== null && node !== null) {
+          mutationObserver.observe(node, { childList: true, subtree: true, characterData: true })
+        }
         return () => {
           window.removeEventListener('resize', place)
           window.removeEventListener('scroll', place, true)
+          resizeObserver?.disconnect()
+          mutationObserver?.disconnect()
         }
       }, [anchor, align, ref])
-      const style = pos === null ? { left: 0, top: 0, visibility: 'hidden' } : { left: `${pos.left}px`, top: `${pos.top}px` }
+      const style = pos === null
+        ? { left: 0, top: 0, visibility: 'hidden' }
+        : { left: `${pos.left}px`, top: `${pos.top}px`, maxHeight: `${pos.maxHeight}px` }
       return createPortal(h('div', { ref, className, style, ...rest }, children), document.body)
     }
 
@@ -567,7 +635,7 @@ window.__ModuleLoader__.load({
         if (!menuOpen) return
         const items = () => [...(menuRef.current?.querySelectorAll('[role=menuitemradio]') ?? [])]
         const checked = items().find(item => item.getAttribute('aria-checked') === 'true') ?? items()[0]
-        checked?.focus({ preventScroll: true })
+        focusFloatingControl(checked)
         const onKey = (event) => {
           if (event.isComposing) return
           const list = items()
@@ -579,7 +647,7 @@ window.__ModuleLoader__.load({
           else if (event.key === 'ArrowUp') next = list[(index - 1 + list.length) % list.length]
           else if (event.key === 'Home') next = list[0]
           else if (event.key === 'End') next = list[list.length - 1]
-          if (next !== undefined) { event.preventDefault(); next.focus({ preventScroll: true }) }
+          if (next !== undefined) { event.preventDefault(); focusFloatingControl(next) }
         }
         const onPointer = (event) => {
           if (menuRef.current?.contains(event.target) || caretRef.current?.contains(event.target)) return
@@ -616,7 +684,7 @@ window.__ModuleLoader__.load({
       // Escape (consumed, so the composer's Esc-Esc stop does not see it) or a click elsewhere closes any notice.
       useEffect(() => {
         if (notice === null) return
-        if (notice.action !== undefined && notice.action !== 'reveal') primaryRef.current?.focus({ preventScroll: true })
+        if (notice.action !== undefined && notice.action !== 'reveal') focusFloatingControl(primaryRef.current)
         const timer = notice.action === undefined || notice.action === 'reveal' ? setTimeout(() => { setNotice(null) }, 8000) : undefined
         const onKey = (event) => {
           if (event.key !== 'Escape' || event.isComposing) return
